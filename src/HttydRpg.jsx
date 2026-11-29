@@ -646,6 +646,7 @@ export default function HTTYD_RPG() {
   const [modal, setModal] = useState(null);
   const [tutorialStep, setTutorialStep] = useState(0);
   const [tutorialSeen, setTutorialSeen] = useState(false); // false until the starter tutorial has been shown for this rider
+  const [discovered, setDiscovered] = useState([]); // Drakedex: ids of drakes this rider has ever owned/hatched
   const [breedA, setBreedA] = useState("");
   const [breedB, setBreedB] = useState("");
   const [combat, setCombat] = useState(null);
@@ -693,7 +694,7 @@ export default function HTTYD_RPG() {
         drakes, activeDragonIdx, inventory, equippedWeapon,
         currentBase, currentLocation, eggs, log: log.slice(-30),
         customIslands, questLog, releasedDragons, equippedHumanArmor, equippedDragonArmor,
-        tutorialSeen,
+        tutorialSeen, discovered,
       };
       window.storage.set(`httyd_save_${activeSlot}`, JSON.stringify(saveData)).catch(() => {});
       // Update account summary
@@ -731,6 +732,7 @@ export default function HTTYD_RPG() {
         setEquippedHumanArmor(s.equippedHumanArmor || null);
         setEquippedDragonArmor(s.equippedDragonArmor || {});
         setTutorialSeen(s.tutorialSeen ?? true); // existing/older saves: treat as already seen (don't nag returning riders)
+        setDiscovered(s.discovered || (s.drakes || s.dragons || []).map((d) => d.id)); // older saves: seed dex from current drakes
         setTab("map");
         setModal(null);
         setCombat(null);
@@ -765,7 +767,7 @@ export default function HTTYD_RPG() {
     setPlayerHP(100); setPlayerMaxHP(100); setPlayerGold(50);
     setDragons([]); setActiveDragonIdx(0); setInventory([]); setEquippedWeapon(null);
     setCurrentBase("berk"); setCurrentLocation("berk"); setEggs([]); setLog([]);
-    setCustomIslands([]); setQuestLog({}); setReleasedDragons({}); setEquippedHumanArmor(null); setEquippedDragonArmor({}); setHealParticles([]); setTutorialSeen(false); setTab("map"); setModal(null);
+    setCustomIslands([]); setQuestLog({}); setReleasedDragons({}); setEquippedHumanArmor(null); setEquippedDragonArmor({}); setHealParticles([]); setTutorialSeen(false); setDiscovered([]); setTab("map"); setModal(null);
     setCombat(null); setTravelling(null); setNameInput(""); setSelectedStarter(null);
   }
 
@@ -919,6 +921,7 @@ export default function HTTYD_RPG() {
       currentHP: starterDragon.stats.hp,
     };
     setDragons([drake]);
+    setDiscovered([starterDragon.id]);
     setCurrentBase("berk");
     setCurrentLocation("berk");
     addLog(`🐉 ${drake.nickname} the ${drake.name} hatched! Your adventure begins.`, "success");
@@ -966,6 +969,7 @@ export default function HTTYD_RPG() {
     };
     setEggs(prev => prev.filter((_, i) => i !== idx));
     setDragons(prev => [...prev, newDragon]);
+    setDiscovered(prev => prev.includes(hatched.id) ? prev : [...prev, hatched.id]);
     const hatchXp = { Common: 10, Uncommon: 20, Rare: 35, Epic: 60, Legendary: 100, Titanwing: 200 }[hatched.rarity] || 10;
     addLog(`🥚 The egg hatched! You got a ${hatched.rarity} ${hatched.emoji} ${hatched.name}!`, (hatched.rarity === "Titanwing" || hatched.rarity === "Legendary" || hatched.rarity === "Epic") ? "legendary" : "success");
     gainXP(hatchXp);
@@ -1578,7 +1582,7 @@ export default function HTTYD_RPG() {
 
       {/* Tabs */}
       <div style={{ background: "rgba(0,0,0,0.4)", borderBottom: "1px solid rgba(255,255,255,0.06)", display: "flex", overflowX: "auto" }}>
-        {["map", "quests", "drakes", "armor", "sanctuaries", "inventory", "hatchery", "log", ...(combat ? ["combat"] : [])].map(t => (
+        {["map", "quests", "drakes", "drakedex", "armor", "sanctuaries", "inventory", "hatchery", "log", ...(combat ? ["combat"] : [])].map(t => (
           <button key={t} className={`tab${tab === t ? " active" : ""}`} onClick={() => setTab(t)}>
             {t === "combat" ? <span className="combat-pulse">⚔️ Combat</span> : t.charAt(0).toUpperCase() + t.slice(1)}
           </button>
@@ -1804,6 +1808,70 @@ export default function HTTYD_RPG() {
             </div>
           </div>
         )}
+
+        {/* DRAKEDEX TAB */}
+        {tab === "drakedex" && (() => {
+          const ALL_DEX = [...STARTER_DRAGONS, ...EGG_DRAGONS];
+          // De-dupe by id (some drakes appear in both lists), keep first.
+          const seen = new Set();
+          const dexList = ALL_DEX.filter(d => (seen.has(d.id) ? false : (seen.add(d.id), true)));
+          const foundSet = new Set([
+            ...discovered,
+            ...drakes.map(d => d.id),
+            ...Object.values(releasedDragons || {}).flat().map(d => d && d.id),
+          ].filter(Boolean));
+          const order = ["Common", "Uncommon", "Rare", "Epic", "Legendary", "Titanwing"];
+          const foundCount = dexList.filter(d => foundSet.has(d.id)).length;
+          const pct = dexList.length ? Math.round((foundCount / dexList.length) * 100) : 0;
+          return (
+            <div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
+                <h2 style={{ fontSize: 20, fontWeight: 700, margin: 0 }}>📖 Drakedex</h2>
+                <div style={{ fontSize: 13, color: "#94a3b8" }}>
+                  <strong style={{ color: "#f0f0ff" }}>{foundCount}</strong> / {dexList.length} discovered · {pct}%
+                </div>
+              </div>
+              <div style={{ height: 8, borderRadius: 999, background: "rgba(255,255,255,0.08)", overflow: "hidden", marginBottom: 16 }}>
+                <div style={{ height: "100%", width: `${pct}%`, borderRadius: 999, background: "linear-gradient(90deg,#f59e0b,#f0f0ff)", transition: "width 0.4s" }} />
+              </div>
+              {order.filter(r => dexList.some(d => d.rarity === r)).map(rarity => {
+                const group = dexList.filter(d => d.rarity === rarity);
+                const rc = RARITY_COLORS[rarity] || "#9ca3af";
+                return (
+                  <div key={rarity} style={{ marginBottom: 20 }}>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: rc, textTransform: "uppercase", letterSpacing: 1, marginBottom: 8 }}>
+                      {rarity} · {group.filter(d => foundSet.has(d.id)).length}/{group.length}
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(96px, 1fr))", gap: 10 }}>
+                      {group.map(d => {
+                        const found = foundSet.has(d.id);
+                        return (
+                          <div key={d.id} title={found ? d.name : "Undiscovered"} style={{
+                            textAlign: "center", padding: "10px 4px", borderRadius: 12,
+                            border: `1px solid ${found ? rc + "55" : "rgba(255,255,255,0.06)"}`,
+                            background: found ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.25)",
+                          }}>
+                            {found ? (
+                              <>
+                                <DragonPortrait dragonId={d.id} size={64} rarity={d.rarity} />
+                                <div style={{ fontSize: 11, fontWeight: 600, marginTop: 6, color: "#e2e8f0", lineHeight: 1.2 }}>{d.name}</div>
+                              </>
+                            ) : (
+                              <>
+                                <div style={{ fontSize: 44, lineHeight: "64px", height: 64, filter: "brightness(0) invert(0.18)", opacity: 0.9 }}>{d.emoji}</div>
+                                <div style={{ fontSize: 11, fontWeight: 600, marginTop: 6, color: "#475569" }}>???</div>
+                              </>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })()}
 
         {/* ARMOR TAB */}
         {tab === "armor" && (
