@@ -428,6 +428,67 @@ const QUESTS = [
     rewardText: "+600 XP, +300g, Skarn's Weapon",
     flavour: "\"His drakes will fly free — or no one flies at all.\" — Rurik",
   },
+  {
+    id: "haven_siege",
+    title: "Haven Under Siege",
+    giver: "Yrsa",
+    giverEmoji: "🕊️",
+    location: "yrsas_haven",
+    minLevel: 18,
+    description: "A rogue alpha has invaded Yrsa's Haven and is enslaving the wild drakes. Fly to the glacier sanctuary and break its hold before the whole nest falls.",
+    objectives: [
+      { id: "visit_haven", label: "Travel to Yrsa's Haven", type: "visit", target: "yrsas_haven", count: 1, progress: 0 },
+      { id: "kill_alpha", label: "Defeat The Dread Alpha", type: "kill", target: "The Dread Alpha", count: 1, progress: 0 },
+    ],
+    reward: { xp: 900, gold: 400, item: "dragon_scale_mail" },
+    rewardText: "+900 XP, +400g, Drake Scale Mail",
+    flavour: "\"The wild ones need no master. They need to be left free.\" — Yrsa",
+  },
+  {
+    id: "pale_hunter",
+    title: "The Pale Hunter",
+    giver: "Sigrun",
+    giverEmoji: "⚔️",
+    location: "viggos_base",
+    minLevel: 28,
+    description: "Vael has hunted more drakes than any rider alive, and he shelters in Corvus's stronghold. End his record before he adds yours to it.",
+    objectives: [
+      { id: "kill_vael", label: "Defeat Vael the Pale Hunter", type: "kill", target: "Vael the Pale Hunter", count: 1, progress: 0 },
+    ],
+    reward: { xp: 800, gold: 350, item: "viggos_sword_2" },
+    rewardText: "+800 XP, +350g, Corvus's Sword II",
+    flavour: "\"He feels nothing when he hunts. Make him feel this.\" — Sigrun",
+  },
+  {
+    id: "break_warlord",
+    title: "Break the Warlord",
+    giver: "Rurik",
+    giverEmoji: "🦾",
+    location: "viggos_base",
+    minLevel: 32,
+    description: "Warlord Morvarn takes drakes by force and bends them into an army. He is the strongest foe in the Reach — bring him down and his caged drakes go free.",
+    objectives: [
+      { id: "kill_morvarn", label: "Defeat Warlord Morvarn", type: "kill", target: "Warlord Morvarn", count: 1, progress: 0 },
+    ],
+    reward: { xp: 1200, gold: 600, item: "dragon_blade" },
+    rewardText: "+1200 XP, +600g, Drake Blade",
+    flavour: "\"Armies lose to bonds. Let's prove it.\" — Rurik",
+  },
+  {
+    id: "clear_shallows",
+    title: "Clear the Shallows",
+    giver: "Sigrun",
+    giverEmoji: "⚔️",
+    location: "dragons_edge",
+    minLevel: 6,
+    description: "Drake Hunters are prowling the waters off Stormwatch Spire. Drive four of their warriors off before they cage a wild drake.",
+    objectives: [
+      { id: "kill_warriors", label: "Defeat Drake Hunter Warriors", type: "kill", target: "Drake Hunter Warrior", count: 4, progress: 0 },
+    ],
+    reward: { xp: 180, gold: 90, item: "crossbow" },
+    rewardText: "+180 XP, +90g, Crossbow",
+    flavour: "\"Keep the shallows clean. The wild ones remember who protects them.\" — Sigrun",
+  },
 ];
 
 const QUEST_STATUS = { AVAILABLE: "available", ACTIVE: "active", COMPLETE: "complete" };
@@ -2010,13 +2071,23 @@ export default function HTTYD_RPG() {
               <div style={{ fontSize: "11px", opacity: 0.5 }}>ATK {combat.enemy.attack} · DEF {combat.enemy.defense}</div>
             </div>
 
-            <div style={{ display: "flex", gap: "8px", marginBottom: "12px", flexWrap: "wrap" }}>
-              <button className="btn-sm danger" onClick={combatAttack}>⚔️ Attack</button>
-              {activeDragon && activeDragon.currentHP > 0 && (
-                <button className="btn-sm success" onClick={dragonAttack}>🐉 Drake Attack</button>
-              )}
-              <button className="btn-sm" onClick={combatFlee}>🏃 Flee</button>
-            </div>
+            {(() => {
+              const weap = WEAPONS.find(w => w.id === equippedWeapon);
+              const base = weap ? weap.damage : 10;
+              const atkBonus = activeDragon ? Math.floor(activeDragon.stats.attack / 5) : 0;
+              const cf = (activeDragon?.care ?? 100) < 25 ? 0.6 : 1;
+              const dLo = activeDragon ? Math.round(activeDragon.stats.attack * cf) : 0;
+              const dHi = activeDragon ? Math.round((activeDragon.stats.attack + 14) * cf) : 0;
+              return (
+                <div style={{ display: "flex", gap: "8px", marginBottom: "12px", flexWrap: "wrap" }}>
+                  <button className="btn-sm danger" onClick={combatAttack}>⚔️ Attack (~{base + atkBonus}–{base + atkBonus + 7})</button>
+                  {activeDragon && activeDragon.currentHP > 0 && (
+                    <button className="btn-sm success" onClick={dragonAttack}>🐉 Drake Attack (~{dLo}–{dHi}){cf < 1 ? " ⚠️" : ""}</button>
+                  )}
+                  <button className="btn-sm" onClick={combatFlee}>🏃 Flee</button>
+                </div>
+              );
+            })()}
 
             <div className="card" style={{ maxHeight: "200px", overflowY: "auto" }}>
               <div style={{ fontSize: "11px", letterSpacing: "2px", opacity: 0.5, marginBottom: "8px" }}>BATTLE LOG</div>
