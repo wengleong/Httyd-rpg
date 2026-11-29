@@ -482,11 +482,22 @@ const PROTECTED_AREAS = [
     name: "Hidden World Entrance",
     emoji: "🌀",
     description: "A shimmering sea cave leading toward the Hidden World — where drakes are truly free. Only the most bonded riders know this place exists.",
-    lore: "Toothless first showed Rurik the entrance. The bioluminescent tunnels stretch for miles. Drakes released here are believed to reach the Hidden World itself.",
+    lore: "A lone Voidwing first showed Rurik the entrance. The bioluminescent tunnels stretch for miles. Drakes released here are believed to reach the Hidden World itself.",
     minLevel: 20,
     capacity: 12,
     preferredClasses: ["Storm Class"],
     bonusNote: "Voidwings and Dawnwings released here find their kind.",
+  },
+  {
+    id: "yrsas_haven",
+    name: "Yrsa's Haven",
+    emoji: "🏔️",
+    description: "A vast ice-cradled hollow hidden behind a frozen waterfall, where wild drakes nest in their hundreds. No hunter has ever found it.",
+    lore: "Its keeper, Yrsa the Veiled, vanished into the wilds decades ago and learned to speak the drakes' own tongue. She shelters the wild, the lost and the wounded, asking nothing in return.",
+    minLevel: 18,
+    capacity: 22,
+    preferredClasses: ["Tide Class", "Storm Class", "Mystic Class"],
+    bonusNote: "Drakes of every kind are welcomed and watched over here.",
   },
 ];
 
