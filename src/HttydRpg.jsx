@@ -134,6 +134,7 @@ const LOCATIONS = [
   { id: "johanns_ship",     name: "Alder's Trading Post",       emoji: "⚓", minLevel: 8,  description: "A travelling merchant vessel. Alder seems friendly... at first. Watch your back.", characters: ["Alder"], enemies: ["Alder's Hired Thug", "Trader Alder (Traitor)"], johannWarning: true },
   { id: "rykers_outpost",   name: "Brun's Outpost",             emoji: "💢", minLevel: 18, description: "Brun Korr's brutal operations base. Corvus's enforcer runs this place with an iron fist.", characters: ["Brun"], enemies: ["Drake Hunter Warrior", "Brun Korr"] },
   { id: "krogans_roost",    name: "Skarn's Roost",              emoji: "🦅", minLevel: 22, description: "A volcanic crater-isle where Skarn breeds Titan Flarejets in caged clutches — and rides the fiercest of them into battle, while his Berserkers wheel overhead on bred Flarejets. The air reeks of ash and cruelty. Free the drakes, and bring Skarn and his riders down.", characters: ["Skarn"], enemies: ["Skarn's Flarejet Rider", "Drake Hunter Warrior", "Skarn"] },
+  { id: "yrsas_haven",      name: "Yrsa's Haven",               emoji: "🏔️", minLevel: 18, description: "A hidden glacier sanctuary where wild drakes nest in their hundreds — now stalked by a rogue alpha that enslaves every drake it meets. Yrsa the Veiled needs your help to break its hold and save the haven.", characters: ["Yrsa"], enemies: ["Drake Hunter Warrior", "The Dread Alpha"] },
 ];
 
 const CHARACTERS = {
@@ -155,6 +156,7 @@ const CHARACTERS = {
   Gunnar: { emoji: "👱‍♂️", lines: ["Spark is clearly the superior head. The science is irrefutable.", "I have a plan. Gilda hates it. Therefore it's good.", "Chickens. That's all I'll say. Chickens."] },
   Vael: { emoji: "🏹", lines: ["Every drake leaves a trail. Yours ends with me.", "I don't hate drakes. I simply finish them — there is no feeling in it.", "You fly on trust. I hunt on patience. Patience always wins.", "Run if you like. It only makes the record more interesting."] },
   Morvarn: { emoji: "🪓", lines: ["Drakes are not partners. They are weapons — and I carry the heaviest.", "You tamed yours with kindness. I took mine with iron.", "Kneel, rider, and your drake lives. Refuse, and neither of you does.", "Armies win wars. Bonds lose them."] },
+  Yrsa: { emoji: "🕊️", lines: ["Hush — listen. The drakes are always speaking, if you let them.", "I gave up a name and a home to live among the wild ones. I have never once regretted it.", "The rogue alpha does not bond the drakes. It enslaves them. Help me break its hold.", "You understand your drake. That is the only magic that has ever mattered."] },
 };
 
 const ENEMIES = [
@@ -173,6 +175,7 @@ const ENEMIES = [
   { id: "johann_guard",    name: "Alder's Hired Thug",     emoji: "💰", hp: 70,  attack: 25, defense: 14, xp: 55,  gold: 35,  loot: ["crossbow", "daggers", "leather_tunic"] },
   { id: "vael",            name: "Vael the Pale Hunter",    emoji: "🏹", hp: 240, attack: 54, defense: 34, xp: 750,  gold: 320, loot: ["krogans_weapon", "viggos_sword_2", "dragon_scale_mail", "dragonite_plating"] },
   { id: "morvarn",         name: "Warlord Morvarn",         emoji: "🪓", hp: 340, attack: 62, defense: 42, xp: 1100, gold: 480, loot: ["dragon_blade", "dragon_scale_mail", "dragonite_plating", "krogans_weapon"] },
+  { id: "dread_alpha",     name: "The Dread Alpha",         emoji: "🐲", hp: 420, attack: 64, defense: 46, xp: 1400, gold: 600, loot: ["dragon_blade", "dragon_scale_mail", "dragonite_plating", "krogans_weapon"] },
 ];
 
 function getLevelTitle(level) {
@@ -2349,6 +2352,7 @@ const ISLAND_POSITIONS = {
   johanns_ship:    { x: 200, y:  95, r: 16 },
   rykers_outpost:  { x: 320, y: 310, r: 18 },
   krogans_roost:   { x: 420, y: 205, r: 20 },
+  yrsas_haven:     { x: 150, y: 140, r: 21 },
 };
 
 // Colour theme per island
@@ -2364,6 +2368,7 @@ const ISLAND_COLORS = {
   johanns_ship:    { fill: "#2a2a1a", stroke: "#d97706" },
   rykers_outpost:  { fill: "#3a1a0a", stroke: "#ea580c" },
   krogans_roost:   { fill: "#3a1505", stroke: "#f97316" },
+  yrsas_haven:     { fill: "#16303a", stroke: "#a5f3fc" },
 };
 
 function IslandShape({ id, x, y, r }) {
@@ -2410,6 +2415,7 @@ function WorldMap({ locations, currentLocation, currentBase, playerLevel, onExpl
     ["defenders_wing","viggos_base"], ["rykers_outpost","viggos_base"],
     ["dark_deep","viggos_base"],
     ["dramillion_island","krogans_roost"], ["krogans_roost","viggos_base"],
+    ["dragons_edge","yrsas_haven"], ["glacier_island","yrsas_haven"],
   ];
 
   return (
