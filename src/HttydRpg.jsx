@@ -130,7 +130,7 @@ const LOCATIONS = [
   { id: "defenders_wing",   name: "Defenders of the Wing Island",emoji: "🌺", minLevel: 15, description: "Home of Isolde and her people.",                                                  characters: ["Isolde"], enemies: ["Drake Hunter Warrior", "Corvus's Elite Guard"] },
   { id: "dark_deep",        name: "Dark Deep",                   emoji: "🌑", minLevel: 20, description: "Mysterious deep waters. Screaming Deaths nest here.",                          characters: [], enemies: ["Screaming Death", "Corvus's Elite Guard"] },
   { id: "dramillion_island",name: "Dramillion Island",           emoji: "🔴", minLevel: 25, description: "Rare Dramillions roam free.",                                                  characters: [], enemies: ["Hunter Captain", "Corvus's Elite Guard"] },
-  { id: "viggos_base",      name: "Corvus's Stronghold",          emoji: "💀", minLevel: 30, description: "The Drake Hunter fortress. Corvus commands here.",                             characters: ["Corvus", "Skarn", "Brun"], enemies: ["Corvus's Elite Guard", "Skarn's Flarejet Rider", "Corvus Korr", "Brun Korr"] },
+  { id: "viggos_base",      name: "Corvus's Stronghold",          emoji: "💀", minLevel: 30, description: "The Drake Hunter fortress. Corvus commands here, and his deadliest allies gather within — the pale hunter Vael and the warlord Morvarn.", characters: ["Corvus", "Skarn", "Brun", "Vael", "Morvarn"], enemies: ["Corvus's Elite Guard", "Skarn's Flarejet Rider", "Corvus Korr", "Brun Korr", "Vael the Pale Hunter", "Warlord Morvarn"] },
   { id: "johanns_ship",     name: "Alder's Trading Post",       emoji: "⚓", minLevel: 8,  description: "A travelling merchant vessel. Alder seems friendly... at first. Watch your back.", characters: ["Alder"], enemies: ["Alder's Hired Thug", "Trader Alder (Traitor)"], johannWarning: true },
   { id: "rykers_outpost",   name: "Brun's Outpost",             emoji: "💢", minLevel: 18, description: "Brun Korr's brutal operations base. Corvus's enforcer runs this place with an iron fist.", characters: ["Brun"], enemies: ["Drake Hunter Warrior", "Brun Korr"] },
   { id: "krogans_roost",    name: "Skarn's Roost",              emoji: "🦅", minLevel: 22, description: "A volcanic crater-isle where Skarn breeds Titan Flarejets in caged clutches — and rides the fiercest of them into battle, while his Berserkers wheel overhead on bred Flarejets. The air reeks of ash and cruelty. Free the drakes, and bring Skarn and his riders down.", characters: ["Skarn"], enemies: ["Skarn's Flarejet Rider", "Drake Hunter Warrior", "Skarn"] },
@@ -153,6 +153,8 @@ const CHARACTERS = {
   Brun: { emoji: "💢", lines: ["My brother plays chess. I prefer more... direct solutions.", "You really thought you could sail into my waters?", "Corvus deals in strategy. I deal in pain. Guess which one you're getting.", "Every rider who's crossed me regrets it. Briefly.", "I don't negotiate. I don't debate. I hit things until they stop moving.", "You're brave. I'll give you that. Brave and stupid.", "The drakes will be caged. All of them. Starting with yours."] },
   Gilda: { emoji: "👱‍♀️", lines: ["Hiss is the best head. Don't tell Gunnar.", "We're not twins. We're the same person. A better person.", "Last time someone underestimated me, they regretted it. For about five seconds."] },
   Gunnar: { emoji: "👱‍♂️", lines: ["Spark is clearly the superior head. The science is irrefutable.", "I have a plan. Gilda hates it. Therefore it's good.", "Chickens. That's all I'll say. Chickens."] },
+  Vael: { emoji: "🏹", lines: ["Every drake leaves a trail. Yours ends with me.", "I don't hate drakes. I simply finish them — there is no feeling in it.", "You fly on trust. I hunt on patience. Patience always wins.", "Run if you like. It only makes the record more interesting."] },
+  Morvarn: { emoji: "🪓", lines: ["Drakes are not partners. They are weapons — and I carry the heaviest.", "You tamed yours with kindness. I took mine with iron.", "Kneel, rider, and your drake lives. Refuse, and neither of you does.", "Armies win wars. Bonds lose them."] },
 };
 
 const ENEMIES = [
@@ -169,6 +171,8 @@ const ENEMIES = [
   { id: "ryker_grimborn",  name: "Brun Korr",          emoji: "💢", hp: 170, attack: 42, defense: 30, xp: 400, gold: 180, loot: ["double_axe", "viggos_sword_1", "dragonite_plating"] },
   { id: "johann_revealed", name: "Trader Alder (Traitor)", emoji: "🐍", hp: 130, attack: 36, defense: 22, xp: 350, gold: 220, loot: ["dragon_blade", "krogans_weapon", "night_fury_cloak"] },
   { id: "johann_guard",    name: "Alder's Hired Thug",     emoji: "💰", hp: 70,  attack: 25, defense: 14, xp: 55,  gold: 35,  loot: ["crossbow", "daggers", "leather_tunic"] },
+  { id: "vael",            name: "Vael the Pale Hunter",    emoji: "🏹", hp: 240, attack: 54, defense: 34, xp: 750,  gold: 320, loot: ["krogans_weapon", "viggos_sword_2", "dragon_scale_mail", "dragonite_plating"] },
+  { id: "morvarn",         name: "Warlord Morvarn",         emoji: "🪓", hp: 340, attack: 62, defense: 42, xp: 1100, gold: 480, loot: ["dragon_blade", "dragon_scale_mail", "dragonite_plating", "krogans_weapon"] },
 ];
 
 function getLevelTitle(level) {
