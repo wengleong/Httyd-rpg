@@ -489,6 +489,52 @@ const QUESTS = [
     rewardText: "+180 XP, +90g, Crossbow",
     flavour: "\"Keep the shallows clean. The wild ones remember who protects them.\" — Sigrun",
   },
+  {
+    id: "full_belly",
+    title: "A Full Belly",
+    giver: "Grott",
+    giverEmoji: "🔧",
+    location: "berk",
+    minLevel: 2,
+    description: "A hungry drake is a sluggish drake. Grott insists you learn to keep your companions fed. Feed your drakes three times.",
+    objectives: [
+      { id: "feed3", label: "Feed your drakes", type: "feed", target: "feed", count: 3, progress: 0 },
+    ],
+    reward: { xp: 60, gold: 40, item: null },
+    rewardText: "+60 XP, +40g",
+    flavour: "\"A fed drake is a happy drake. A happy drake doesn't eat the furniture. Usually.\" — Grott",
+  },
+  {
+    id: "grow_den",
+    title: "Grow Your Den",
+    giver: "Rurik",
+    giverEmoji: "🦾",
+    location: "dragons_edge",
+    minLevel: 4,
+    description: "Every great rider has more than one drake. Buy and hatch three eggs to grow your den.",
+    objectives: [
+      { id: "hatch3", label: "Hatch eggs", type: "hatch", target: "hatch", count: 3, progress: 0 },
+    ],
+    reward: { xp: 150, gold: 80, item: null },
+    rewardText: "+150 XP, +80g",
+    flavour: "\"The more you raise, the more you'll understand them.\" — Rurik",
+  },
+  {
+    id: "next_generation",
+    title: "The Next Generation",
+    giver: "Rurik",
+    giverEmoji: "🦾",
+    location: "dragons_edge",
+    minLevel: 12,
+    description: "Pair two well-cared-for drakes in the Breeding Pen and hatch what they produce — the first of a new lineage.",
+    objectives: [
+      { id: "breed1", label: "Breed a pair of drakes", type: "breed", target: "breed", count: 1, progress: 0 },
+      { id: "hatch_bred", label: "Hatch the bred egg", type: "hatch", target: "hatch", count: 1, progress: 0 },
+    ],
+    reward: { xp: 350, gold: 180, item: "iron_scale_plates" },
+    rewardText: "+350 XP, +180g, Iron Scale Plates",
+    flavour: "\"Raise the young ones right, and the Reach is never short of wings.\" — Rurik",
+  },
 ];
 
 const QUEST_STATUS = { AVAILABLE: "available", ACTIVE: "active", COMPLETE: "complete" };
@@ -924,6 +970,7 @@ export default function HTTYD_RPG() {
     addLog(`🥚 The egg hatched! You got a ${hatched.rarity} ${hatched.emoji} ${hatched.name}!`, (hatched.rarity === "Titanwing" || hatched.rarity === "Legendary" || hatched.rarity === "Epic") ? "legendary" : "success");
     gainXP(hatchXp);
     addLog(`✨ Bonding with your new drake earned +${hatchXp} XP!`, "success");
+    advanceQuestObjective("hatch", "hatch");
     setModal({ type: "hatched", data: newDragon });
   }
 
@@ -947,6 +994,7 @@ export default function HTTYD_RPG() {
     setPlayerGold(g => g - cost);
     setDragons(prev => prev.map((d, i) => i === idx ? { ...d, care: 100, currentHP: Math.min(d.maxHP || d.stats.hp, d.currentHP + 10) } : d));
     addLog(`🍖 You fed ${drakes[idx]?.nickname || "your drake"} — well-fed and happy! (-10g)`, "success");
+    advanceQuestObjective("feed", "feed");
   }
 
   function breedDrakes() {
@@ -963,6 +1011,7 @@ export default function HTTYD_RPG() {
     setEggs(prev => [...prev, { id: Date.now() + Math.random(), rarity, bred: true }]);
     setDragons(prev => prev.map((d, i) => (i === +breedA || i === +breedB) ? { ...d, care: Math.max(0, (d.care ?? 100) - 25) } : d)); // breeding is tiring
     addLog(`🥚 ${a.nickname} and ${b.nickname} produced a ${rarity} egg! Hatch it in the Hatchery.`, "legendary");
+    advanceQuestObjective("breed", "breed");
     setBreedA(""); setBreedB("");
   }
 
@@ -1694,7 +1743,7 @@ export default function HTTYD_RPG() {
                           </div>
                         ))}
                       </div>
-                      <div style={{ fontSize: "11px", color: "#f59e0b", marginBottom: "8px" }}>✨ {d.ability}</div>
+                      <div style={{ fontSize: "11px", color: "#f59e0b", marginBottom: "8px" }}>✨ {d.ability} · ⚔️ ~{d.stats.attack}–{d.stats.attack + 14} dmg</div>
                       {d.description && <div style={{ fontSize: "11px", opacity: 0.6, fontStyle: "italic", marginBottom: "8px", lineHeight: "1.5" }}>{d.description}</div>}
 
                       {/* HP bar */}
