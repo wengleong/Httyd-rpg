@@ -817,15 +817,33 @@ export default function HTTYD_RPG() {
     // The starter tutorial auto-opens via the effect above (new rider → tutorialSeen=false).
   }
 
+  const EGG_TYPES = [
+    { rarity: "Common",    name: "Common Egg",    cost: 30 },
+    { rarity: "Uncommon",  name: "Uncommon Egg",  cost: 70 },
+    { rarity: "Rare",      name: "Rare Egg",      cost: 140 },
+    { rarity: "Epic",      name: "Epic Egg",      cost: 280 },
+    { rarity: "Legendary", name: "Legendary Egg", cost: 550 },
+    { rarity: "Titanwing", name: "Titan Egg",     cost: 1200 },
+  ];
+
   function hatchEgg(idx) {
-    const roll = Math.random() * 100;
-    let cumulative = 0;
+    const egg = eggs[idx];
     let hatched = null;
-    for (const d of EGG_DRAGONS) {
-      cumulative += d.chance;
-      if (roll <= cumulative) { hatched = d; break; }
+    if (egg && egg.rarity) {
+      // Rarity egg: hatch a random drake of that exact rarity.
+      const pool = EGG_DRAGONS.filter(d => d.rarity === egg.rarity);
+      hatched = pool[Math.floor(Math.random() * pool.length)];
     }
-    if (!hatched) hatched = EGG_DRAGONS[EGG_DRAGONS.length - 1];
+    if (!hatched) {
+      // Legacy "mystery" egg: weighted roll across all drakes.
+      const roll = Math.random() * 100;
+      let cumulative = 0;
+      for (const d of EGG_DRAGONS) {
+        cumulative += d.chance;
+        if (roll <= cumulative) { hatched = d; break; }
+      }
+      if (!hatched) hatched = EGG_DRAGONS[EGG_DRAGONS.length - 1];
+    }
     const newDragon = {
       ...hatched,
       nickname: hatched.name,
@@ -844,11 +862,12 @@ export default function HTTYD_RPG() {
     setModal({ type: "hatched", data: newDragon });
   }
 
-  function buyEgg() {
-    if (playerGold < 30) { addLog("❌ Not enough gold. Eggs cost 30g.", "error"); return; }
-    setPlayerGold(g => g - 30);
-    setEggs(prev => [...prev, { id: Date.now() }]);
-    addLog("🥚 You bought a mystery egg! Head to the Hatchery to hatch it.", "info");
+  function buyEgg(rarity = "Common") {
+    const type = EGG_TYPES.find(e => e.rarity === rarity) || EGG_TYPES[0];
+    if (playerGold < type.cost) { addLog(`❌ Not enough gold. A ${type.name} costs ${type.cost}g.`, "error"); return; }
+    setPlayerGold(g => g - type.cost);
+    setEggs(prev => [...prev, { id: Date.now() + Math.random(), rarity: type.rarity }]);
+    addLog(`🥚 You bought a ${type.name}! Head to the Hatchery to hatch it.`, "info");
   }
 
   function renameDragon(idx, newName) {
@@ -1465,7 +1484,7 @@ export default function HTTYD_RPG() {
               <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                 <button className="btn-sm success" onClick={ride}>🐉 Ride Drake</button>
                 <button className="btn-sm gold" onClick={heal}>💊 Heal (20g)</button>
-                <button className="btn-sm gold" onClick={buyEgg}>🥚 Buy Egg (30g)</button>
+                <button className="btn-sm gold" onClick={() => buyEgg("Common")}>🥚 Buy Egg (30g)</button>
                 {!loc?.custom && !["berk","dragons_edge"].includes(currentLocation) && (
                   <button className="btn-sm" onClick={() => setBase(currentLocation)}>🏠 Set as Base</button>
                 )}
@@ -1866,35 +1885,42 @@ export default function HTTYD_RPG() {
         {/* HATCHERY TAB */}
         {tab === "hatchery" && (
           <div>
-            <div style={{ marginBottom: "16px", fontSize: "13px", opacity: 0.7, lineHeight: "1.6" }}>
-              Eggs are mystery — any drake could hatch from one. Voidwings and Dawnwings are legendary (2% each). Buy eggs for 30g.
+            <div style={{ marginBottom: "14px", fontSize: "13px", opacity: 0.7, lineHeight: "1.6" }}>
+              Each egg hatches a drake of its own rarity — rarer eggs cost more but hold rarer drakes. A Titan Egg is a gamble for one of the seven apex drakes.
             </div>
             <div style={{ display: "flex", gap: "8px", marginBottom: "16px", flexWrap: "wrap" }}>
-              <button className="btn-sm gold" onClick={buyEgg}>🥚 Buy Egg (30g)</button>
+              {EGG_TYPES.map(type => (
+                <button key={type.rarity} className="btn-sm" style={{ borderColor: (RARITY_COLORS[type.rarity] || "#9ca3af") + "88", color: RARITY_COLORS[type.rarity] || "#e8d5b0" }} onClick={() => buyEgg(type.rarity)}>
+                  🥚 {type.name} ({type.cost}g)
+                </button>
+              ))}
             </div>
 
             {eggs.length === 0 ? (
-              <div className="card" style={{ textAlign: "center", opacity: 0.5, padding: "32px" }}>No eggs in hatchery.<br />Buy some to expand your den.</div>
+              <div className="card" style={{ textAlign: "center", opacity: 0.5, padding: "32px" }}>No eggs in hatchery.<br />Buy one above to expand your den.</div>
             ) : (
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(130px, 1fr))", gap: "10px" }}>
-                {eggs.map((egg, i) => (
-                  <div key={egg.id} className="card" style={{ textAlign: "center", cursor: "pointer" }} onClick={() => hatchEgg(i)}>
-                    <div style={{ fontSize: "48px", marginBottom: "8px" }}>🥚</div>
-                    <div style={{ fontSize: "11px", opacity: 0.6, marginBottom: "8px" }}>Tap to hatch</div>
-                    <button className="btn-sm success" style={{ width: "100%" }}>Hatch</button>
-                  </div>
-                ))}
+                {eggs.map((egg, i) => {
+                  const col = RARITY_COLORS[egg.rarity] || "#9ca3af";
+                  return (
+                    <div key={egg.id} className="card" style={{ textAlign: "center", cursor: "pointer", border: `1px solid ${col}55` }} onClick={() => hatchEgg(i)}>
+                      <div style={{ fontSize: "48px", marginBottom: "4px", filter: `drop-shadow(0 0 6px ${col}99)` }}>🥚</div>
+                      <div style={{ fontSize: "10px", color: col, letterSpacing: "1px", marginBottom: "6px" }}>{egg.rarity ? egg.rarity.toUpperCase() : "MYSTERY"} EGG</div>
+                      <button className="btn-sm success" style={{ width: "100%" }}>Hatch</button>
+                    </div>
+                  );
+                })}
               </div>
             )}
 
-            {/* Rarity table */}
+            {/* Which drakes each rarity egg can hatch */}
             <div className="card" style={{ marginTop: "16px" }}>
-              <div style={{ fontSize: "11px", letterSpacing: "2px", opacity: 0.5, marginBottom: "10px" }}>HATCH ODDS</div>
+              <div style={{ fontSize: "11px", letterSpacing: "2px", opacity: 0.5, marginBottom: "10px" }}>DRAKES BY RARITY</div>
               <div style={{ display: "grid", gap: "4px" }}>
                 {EGG_DRAGONS.map(d => (
                   <div key={d.id} style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", padding: "4px 0", borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
                     <span>{d.emoji} {d.name}</span>
-                    <span style={{ color: RARITY_COLORS[d.rarity] }}>{d.chance}% · {d.rarity}</span>
+                    <span style={{ color: RARITY_COLORS[d.rarity] }}>{d.rarity}</span>
                   </div>
                 ))}
               </div>
