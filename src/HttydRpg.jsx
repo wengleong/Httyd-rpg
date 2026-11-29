@@ -3591,38 +3591,50 @@ function DragonPortrait({ dragonId, size = 80, rarity }) {
   // Prefer original raster art when present in src/assets/drakes/;
   // otherwise fall back to the built-in SVG portrait below.
   const rasterSrc = DRAGON_IMAGES[dragonId] || DRAGON_IMAGES[key];
+
+  // Gentle airborne hover so drakes look like they're flying (phase varies per drake).
+  const flyDelay = ((id.length * 7) % 20) / 10;
+  const flyStyle = { display: "inline-block", lineHeight: 0, animation: `drakeFly 3.2s ease-in-out ${flyDelay}s infinite`, willChange: "transform" };
+  const flyKeyframes = <style>{`@keyframes drakeFly{0%,100%{transform:translateY(0) rotate(-1.5deg)}50%{transform:translateY(-7%) rotate(1.5deg)}}`}</style>;
+
   if (rasterSrc) {
     return (
-      <img
-        src={rasterSrc}
-        alt=""
-        width={s}
-        height={s}
-        loading="lazy"
-        style={{ display: "block", width: s, height: s, objectFit: "contain" }}
-      />
+      <span style={flyStyle}>
+        {flyKeyframes}
+        <img
+          src={rasterSrc}
+          alt=""
+          width={s}
+          height={s}
+          loading="lazy"
+          style={{ display: "block", width: s, height: s, objectFit: "contain" }}
+        />
+      </span>
     );
   }
 
   return (
-    <svg width={s} height={s} viewBox="0 0 100 100" style={{ display: "block" }}>
-      {renderFn(id)}
-      {rarity === "Titanwing" && (
-        <g>
-          {[0,1,2,3,4,5,6,7].map(i => {
-            const a = (i / 8) * Math.PI * 2;
-            const r2 = 44 + Math.sin(i*2.5)*3;
-            return (
-              <g key={i}>
-                <circle cx={50+Math.cos(a)*r2} cy={52+Math.sin(a)*r2*0.85} r="1.8" fill="#f0f0ff" opacity="0.7"/>
-                <circle cx={50+Math.cos(a)*r2} cy={52+Math.sin(a)*r2*0.85} r="1.8" fill="#f0f0ff" filter={`url(#glow${id})`} opacity="0.4"/>
-              </g>
-            );
-          })}
-          <ellipse cx="50" cy="52" rx="46" ry="42" fill="none" stroke="#f0f0ff" strokeWidth="0.8" opacity="0.2"/>
-        </g>
-      )}
-    </svg>
+    <span style={flyStyle}>
+      {flyKeyframes}
+      <svg width={s} height={s} viewBox="0 0 100 100" style={{ display: "block" }}>
+        {renderFn(id)}
+        {rarity === "Titanwing" && (
+          <g>
+            {[0,1,2,3,4,5,6,7].map(i => {
+              const a = (i / 8) * Math.PI * 2;
+              const r2 = 44 + Math.sin(i*2.5)*3;
+              return (
+                <g key={i}>
+                  <circle cx={50+Math.cos(a)*r2} cy={52+Math.sin(a)*r2*0.85} r="1.8" fill="#f0f0ff" opacity="0.7"/>
+                  <circle cx={50+Math.cos(a)*r2} cy={52+Math.sin(a)*r2*0.85} r="1.8" fill="#f0f0ff" filter={`url(#glow${id})`} opacity="0.4"/>
+                </g>
+              );
+            })}
+            <ellipse cx="50" cy="52" rx="46" ry="42" fill="none" stroke="#f0f0ff" strokeWidth="0.8" opacity="0.2"/>
+          </g>
+        )}
+      </svg>
+    </span>
   );
 }
 
