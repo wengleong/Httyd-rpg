@@ -539,6 +539,8 @@ export default function HTTYD_RPG() {
   const [modal, setModal] = useState(null);
   const [tutorialStep, setTutorialStep] = useState(0);
   const [tutorialSeen, setTutorialSeen] = useState(false); // false until the starter tutorial has been shown for this rider
+  const [breedA, setBreedA] = useState("");
+  const [breedB, setBreedB] = useState("");
   const [combat, setCombat] = useState(null);
   const [nameInput, setNameInput] = useState("");
   const [selectedStarter, setSelectedStarter] = useState(null);
@@ -805,6 +807,7 @@ export default function HTTYD_RPG() {
       level: 1,
       xp: 0,
       age: 1,
+      care: 100,
       maxHP: starterDragon.stats.hp,
       currentHP: starterDragon.stats.hp,
     };
@@ -850,6 +853,7 @@ export default function HTTYD_RPG() {
       level: 1,
       xp: 0,
       age: 1,
+      care: 100,
       maxHP: hatched.stats.hp,
       currentHP: hatched.stats.hp,
     };
@@ -874,6 +878,31 @@ export default function HTTYD_RPG() {
     if (!newName.trim()) return;
     setDragons(prev => prev.map((d, i) => i === idx ? { ...d, nickname: newName.trim() } : d));
     addLog(`✏️ Drake renamed to ${newName.trim()}.`, "info");
+  }
+
+  function feedDrake(idx) {
+    const cost = 10;
+    if (playerGold < cost) { addLog("❌ Not enough gold to feed (10g).", "error"); return; }
+    setPlayerGold(g => g - cost);
+    setDragons(prev => prev.map((d, i) => i === idx ? { ...d, care: 100, currentHP: Math.min(d.maxHP || d.stats.hp, d.currentHP + 10) } : d));
+    addLog(`🍖 You fed ${drakes[idx]?.nickname || "your drake"} — well-fed and happy! (-10g)`, "success");
+  }
+
+  function breedDrakes() {
+    const cost = 80;
+    const a = drakes[+breedA], b = drakes[+breedB];
+    if (breedA === "" || breedB === "" || breedA === breedB || !a || !b) { addLog("❌ Pick two different drakes to breed.", "error"); return; }
+    if ((a.age || 1) < 3 || (b.age || 1) < 3) { addLog("❌ Both parents must be at least age 3 to breed.", "error"); return; }
+    if ((a.care ?? 100) < 60 || (b.care ?? 100) < 60) { addLog("❌ Both parents must be well-cared-for (care ≥ 60) to breed.", "error"); return; }
+    if (playerGold < cost) { addLog(`❌ Breeding costs ${cost}g.`, "error"); return; }
+    setPlayerGold(g => g - cost);
+    const tiers = ["Common", "Uncommon", "Rare", "Epic", "Legendary", "Titanwing"];
+    let rarity = Math.random() < 0.5 ? a.rarity : b.rarity;           // inherit a parent's lineage
+    if (Math.random() < 0.12) rarity = tiers[Math.min(tiers.length - 1, tiers.indexOf(rarity) + 1)]; // rare chance to rise a tier
+    setEggs(prev => [...prev, { id: Date.now() + Math.random(), rarity, bred: true }]);
+    setDragons(prev => prev.map((d, i) => (i === +breedA || i === +breedB) ? { ...d, care: Math.max(0, (d.care ?? 100) - 25) } : d)); // breeding is tiring
+    addLog(`🥚 ${a.nickname} and ${b.nickname} produced a ${rarity} egg! Hatch it in the Hatchery.`, "legendary");
+    setBreedA(""); setBreedB("");
   }
 
   function releaseDragon(dragonIdx, areaId) {
@@ -963,9 +992,10 @@ export default function HTTYD_RPG() {
     if (!combat) return;
     const drake = drakes[activeDragonIdx];
     if (!drake || drake.currentHP <= 0) { addLog("❌ Your drake is incapacitated!", "error"); return; }
-    const dmg = drake.stats.attack + Math.floor(Math.random() * 15);
+    const careFactor = (drake.care ?? 100) < 25 ? 0.6 : 1; // neglected drakes fight sluggishly
+    const dmg = Math.round((drake.stats.attack + Math.floor(Math.random() * 15)) * careFactor);
     const newEnemyHP = Math.max(0, combat.enemyHP - dmg);
-    const newLog = [...combat.log, `🐉 ${drake.nickname} uses ${drake.ability} for ${dmg} damage!`];
+    const newLog = [...combat.log, `🐉 ${drake.nickname} uses ${drake.ability} for ${dmg} damage!${careFactor < 1 ? " (sluggish — feed your drake!)" : ""}`];
 
     if (newEnemyHP <= 0) {
       const { xp, gold } = combat.enemy;
@@ -983,7 +1013,7 @@ export default function HTTYD_RPG() {
     const dragonArmorDef = dragonArmorId ? (DRAGON_ARMOR.find(a => a.id === dragonArmorId)?.defenseBonus || 0) : 0;
     const eDmg = Math.max(1, combat.enemy.attack - Math.floor((drake.stats.defense + dragonArmorDef) / 8) - Math.floor(Math.random() * 5));
     setPlayerHP(h => Math.max(0, h - Math.floor(eDmg * 0.5)));
-    setDragons(prev => prev.map((d, i) => i === activeDragonIdx ? { ...d, currentHP: Math.max(0, d.currentHP - eDmg) } : d));
+    setDragons(prev => prev.map((d, i) => i === activeDragonIdx ? { ...d, currentHP: Math.max(0, d.currentHP - eDmg), care: Math.max(0, (d.care ?? 100) - 3) } : d));
     setCombat({ ...combat, enemyHP: newEnemyHP, log: [...newLog, `💥 ${combat.enemy.name} retaliates! ${drake.nickname} takes ${eDmg} damage!`] });
   }
 
@@ -1075,6 +1105,7 @@ export default function HTTYD_RPG() {
     const event = events[Math.floor(Math.random() * events.length)];
     addLog(event, "ride");
     if (event.includes("+5 XP")) gainXP(5);
+    setDragons(prev => prev.map((d, i) => i === activeDragonIdx ? { ...d, care: Math.max(0, (d.care ?? 100) - 4) } : d));
     advanceQuestObjective("ride", "ride");
   }
 
@@ -1634,9 +1665,21 @@ export default function HTTYD_RPG() {
                           }} />
                         </div>
                       </div>
+
+                      {/* Care / wellbeing bar */}
+                      {(() => { const care = d.care ?? 100; const cc = care < 25 ? "#f87171" : care < 60 ? "#f59e0b" : "#4ade80"; return (
+                        <div style={{ marginTop: "6px" }}>
+                          <div style={{ display: "flex", justifyContent: "space-between", fontSize: "10px", opacity: 0.6, marginBottom: "3px" }}>
+                            <span>🍖 Care</span>
+                            <span style={{ color: cc }}>{care < 25 ? "Hungry!" : care < 60 ? "Peckish" : "Content"} ({care})</span>
+                          </div>
+                          <div className="progress-bar"><div className="progress-fill" style={{ width: care + "%", background: cc }} /></div>
+                        </div>
+                      ); })()}
                     </div>
                   </div>
                   <div style={{ display: "flex", gap: "8px", marginTop: "10px", flexWrap: "wrap" }}>
+                    <button className="btn-sm gold" onClick={() => feedDrake(idx)}>🍖 Feed (10g)</button>
                     {idx !== activeDragonIdx && <button className="btn-sm" onClick={() => setActiveDragonIdx(idx)}>Set Active</button>}
                     <RenameInline drake={d} onRename={(name) => renameDragon(idx, name)} />
                     {drakes.length > 1 && idx !== activeDragonIdx && (
@@ -1894,6 +1937,26 @@ export default function HTTYD_RPG() {
                   🥚 {type.name} ({type.cost}g)
                 </button>
               ))}
+            </div>
+
+            {/* Breeding pen */}
+            <div className="card" style={{ marginBottom: "16px", borderColor: "rgba(192,132,252,0.25)" }}>
+              <div style={{ fontSize: "11px", letterSpacing: "2px", opacity: 0.6, marginBottom: "8px", color: "#c084fc" }}>🧬 BREEDING PEN</div>
+              <div style={{ fontSize: "12px", opacity: 0.65, lineHeight: "1.5", marginBottom: "10px" }}>
+                Pair two well-cared-for adult drakes (age 3+, care 60+) for 80g. Their egg inherits one parent's rarity — with a small chance to rise a tier.
+              </div>
+              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+                <select className="httyd-in" value={breedA} onChange={e => setBreedA(e.target.value)}>
+                  <option value="">Parent A…</option>
+                  {drakes.map((d, i) => <option key={i} value={i}>{d.emoji} {d.nickname} ({d.rarity})</option>)}
+                </select>
+                <span style={{ opacity: 0.5 }}>✕</span>
+                <select className="httyd-in" value={breedB} onChange={e => setBreedB(e.target.value)}>
+                  <option value="">Parent B…</option>
+                  {drakes.map((d, i) => <option key={i} value={i}>{d.emoji} {d.nickname} ({d.rarity})</option>)}
+                </select>
+                <button className="btn-sm" style={{ color: "#c084fc", borderColor: "rgba(192,132,252,0.4)", background: "rgba(192,132,252,0.08)" }} onClick={breedDrakes}>🥚 Breed (80g)</button>
+              </div>
             </div>
 
             {eggs.length === 0 ? (
