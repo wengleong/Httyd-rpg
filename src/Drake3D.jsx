@@ -76,6 +76,12 @@ export default function Drake3D({
     fill.position.set(-1, -2.5, 3);
     scene.add(fill);
 
+    // rarity tier → drives emissive self-glow + aura particle effects
+    const TIERS = ["Common", "Uncommon", "Rare", "Epic", "Legendary", "Titanwing"];
+    const tier = Math.max(0, TIERS.indexOf(rarity));
+    const emissIntensity = [0.05, 0.08, 0.13, 0.2, 0.3, 0.42][tier] || 0.05;
+    const particleCount = [5, 9, 16, 28, 46, 70][tier] || 5;
+
     // shape-variation noise
     const n = (s) => hashNoise(seed, s);
     const vLen = 0.85 + n(1) * 0.5;      // body length
@@ -87,6 +93,7 @@ export default function Drake3D({
     // ── materials ──
     const scaleMat = new THREE.MeshStandardMaterial({
       color: saturate(color, 0.08), roughness: 0.52, metalness: 0.22,
+      emissive: new THREE.Color(glow), emissiveIntensity: emissIntensity, // rarity self-glow
     });
     const bellyMat = new THREE.MeshStandardMaterial({
       color: lighten(color, 0.5), roughness: 0.7, metalness: 0.05,
@@ -334,6 +341,24 @@ export default function Drake3D({
     shadow.scale.set(1.1 * vLen, 0.8, 1);
     scene.add(shadow);
 
+    // ── RARITY AURA: floating motes that rise + swirl, richer by rarity ──
+    const motes = [];
+    const pGeo = new THREE.BufferGeometry();
+    const pArr = new Float32Array(particleCount * 3);
+    for (let i = 0; i < particleCount; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 1.4 + Math.random() * 2.3;
+      motes.push({ a, r, speed: 0.3 + Math.random() * 0.9, rise: 0.25 + Math.random() * 0.7, phase: Math.random() * 3.6 });
+      pArr[i * 3] = Math.cos(a) * r; pArr[i * 3 + 1] = -1 + Math.random() * 3; pArr[i * 3 + 2] = Math.sin(a) * r;
+    }
+    pGeo.setAttribute("position", new THREE.BufferAttribute(pArr, 3));
+    const pMat = new THREE.PointsMaterial({
+      color: new THREE.Color(glow), size: 0.11 + tier * 0.018, transparent: true,
+      opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    const aura = new THREE.Points(pGeo, pMat);
+    scene.add(aura);
+
     // ── drag to spin ──
     let dragging = false, lastX = 0, spinVel = 0, autoSpin = true;
     const gx = (e) => (e.touches ? e.touches[0].clientX : e.clientX);
@@ -359,6 +384,19 @@ export default function Drake3D({
       wingR.rotation.z = 0.65 + flap;
       drake.position.y = 0.35 + Math.sin(t * 1.3) * 0.1;
       headGroup.rotation.z = -0.35 + Math.sin(t * 1.1) * 0.05;
+      // pulsing eyes
+      eyeMat.emissiveIntensity = 1.5 + Math.sin(t * 3) * 0.6;
+      // aura motes rise, swirl and twinkle (hue-cycles for Titanwing)
+      const pp = aura.geometry.attributes.position;
+      for (let i = 0; i < particleCount; i++) {
+        const m = motes[i];
+        const ang = m.a + t * m.speed * 0.5;
+        const yy = ((m.phase + t * m.rise) % 3) - 1;
+        pp.setXYZ(i, Math.cos(ang) * m.r, yy, Math.sin(ang) * m.r);
+      }
+      pp.needsUpdate = true;
+      pMat.opacity = 0.55 + Math.sin(t * 2.2) * 0.25;
+      if (tier >= 5) pMat.color.setHSL((t * 0.12) % 1, 0.85, 0.65); // Titanwing shimmer
       renderer.render(scene, camera);
       raf = requestAnimationFrame(tick);
     }

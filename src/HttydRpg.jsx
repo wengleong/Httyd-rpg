@@ -1077,6 +1077,20 @@ export default function HTTYD_RPG() {
       }
       if (!hatched) hatched = EGG_DRAGONS[EGG_DRAGONS.length - 1];
     }
+    // ── DUPLICATE → gold + XP ──
+    // Already have this species? Release the hatchling to the wilds for a
+    // rarity-scaled bounty instead of a second copy.
+    if (drakes.some(d => d.id === hatched.id)) {
+      const dupGold = { Common: 25, Uncommon: 45, Rare: 85, Epic: 160, Legendary: 320, Titanwing: 650 }[hatched.rarity] || 25;
+      const dupXp = Math.round(dupGold * 0.5);
+      setEggs(prev => prev.filter((_, i) => i !== idx));
+      setPlayerGold(g => g + dupGold);
+      gainXP(dupXp);
+      addLog(`♻️ Duplicate ${hatched.emoji} ${hatched.name} released to the wilds → +${dupGold}g, +${dupXp} XP!`, "success");
+      advanceQuestObjective("hatch", "hatch");
+      setModal({ type: "duplicate", data: { drake: hatched, gold: dupGold, xp: dupXp } });
+      return;
+    }
     const newDragon = {
       ...hatched,
       nickname: hatched.name,
@@ -1170,6 +1184,38 @@ export default function HTTYD_RPG() {
     setTab("combat");
   }
 
+  // Resolve an item id to a display name across every item pool.
+  function itemName(id) {
+    return (WEAPONS.find(w => w.id === id) || HUMAN_ARMOR.find(a => a.id === id) || DRAGON_ARMOR.find(a => a.id === id) || {}).name || id;
+  }
+
+  // Loot dropped when an enemy falls: salvage gold, 0–2 gear drops, and a
+  // chance at a drake egg from the toughest foes. Shared by both kill paths.
+  function grantLoot(enemy) {
+    if (!enemy) return;
+    const bonus = Math.floor((enemy.gold || 0) * (0.2 + Math.random() * 0.4));
+    if (bonus > 0) { setPlayerGold(g => g + bonus); addLog(`💰 Salvaged ${bonus}g from ${enemy.name}.`, "info"); }
+
+    const drops = [];
+    if (enemy.loot && enemy.loot.length) {
+      for (const id of enemy.loot) { if (drops.length < 2 && Math.random() < 0.33) drops.push(id); }
+      if (drops.length === 0 && Math.random() < 0.5) drops.push(enemy.loot[Math.floor(Math.random() * enemy.loot.length)]);
+    }
+    if (drops.length) {
+      setInventory(prev => [...prev, ...drops]);
+      drops.forEach(id => addLog(`🎁 Loot: ${itemName(id)}!`, "success"));
+    }
+
+    // Powerful foes guard eggs.
+    if ((enemy.xp || 0) >= 250 && Math.random() < 0.2) {
+      const r = (enemy.xp >= 700)
+        ? (Math.random() < 0.3 ? "Legendary" : "Epic")
+        : (["Rare", "Epic"][Math.floor(Math.random() * 2)]);
+      setEggs(prev => [...prev, { id: Date.now() + Math.random(), rarity: r, looted: true }]);
+      addLog(`🥚 ${enemy.name} was guarding a ${r} egg — it's yours!`, "legendary");
+    }
+  }
+
   function combatAttack() {
     if (!combat) return;
     const weapon = equippedWeapon ? WEAPONS.find(w => w.id === equippedWeapon) : null;
@@ -1181,17 +1227,13 @@ export default function HTTYD_RPG() {
     const newLog = [...combat.log, `⚔️ You deal ${dmg} damage! Enemy HP: ${newEnemyHP}/${combat.enemy.maxHp}`];
 
     if (newEnemyHP <= 0) {
-      const { xp, gold, loot } = combat.enemy;
+      const { xp, gold } = combat.enemy;
       gainXP(xp);
       gainDragonXP(activeDragonIdx, Math.floor(xp * 0.6));
       setPlayerGold(g => g + gold);
       addLog(`✅ You defeated ${combat.enemy.name}! +${xp} XP, +${gold}g`, "success");
       advanceQuestObjective("kill", combat.enemy.name);
-      if (loot && loot.length > 0 && Math.random() > 0.5) {
-        const drop = loot[Math.floor(Math.random() * loot.length)];
-        setInventory(prev => [...prev, drop]);
-        addLog(`🎁 Loot dropped: ${WEAPONS.find(w => w.id === drop)?.name || drop}`, "success");
-      }
+      grantLoot(combat.enemy);
       setCombat(null);
       setTab("map");
       return;
@@ -1238,6 +1280,7 @@ export default function HTTYD_RPG() {
       setPlayerGold(g => g + gold);
       addLog(`✅ ${drake.nickname} defeated ${combat.enemy.name}! +${xp + 10} XP, +${gold}g`, "success");
       advanceQuestObjective("kill", combat.enemy.name);
+      grantLoot(combat.enemy);
       setCombat(null);
       setTab("map");
       return;
@@ -2607,6 +2650,36 @@ export default function HTTYD_RPG() {
                   <button className={`btn-sm${isTW ? "" : " success"}`} style={isTW ? { color: "#f0f0ff", borderColor: "rgba(240,240,255,0.4)", background: "rgba(240,240,255,0.06)" } : {}} onClick={() => setModal(null)}>
                     {isTW ? "✦ Incredible ✦" : "Wonderful!"}
                   </button>
+                </>
+              );
+            })()}
+            {modal.type === "duplicate" && (() => {
+              const d = modal.data.drake;
+              const rc = RARITY_COLORS[d.rarity] || "#9ca3af";
+              return (
+                <>
+                  <div style={{ fontSize: "40px", marginBottom: "6px" }}>♻️</div>
+                  <div style={{ color: rc, fontSize: "12px", letterSpacing: "3px", marginBottom: "6px", fontWeight: 700 }}>
+                    DUPLICATE · {d.rarity.toUpperCase()}
+                  </div>
+                  <div style={{ display: "flex", justifyContent: "center", marginBottom: "10px", opacity: 0.8 }}>
+                    <DragonPortrait dragonId={d.id} size={96} rarity={d.rarity} />
+                  </div>
+                  <div style={{ fontWeight: 700, fontSize: "18px", marginBottom: "6px" }}>Another {d.name}!</div>
+                  <div style={{ fontSize: "13px", opacity: 0.75, lineHeight: 1.6, marginBottom: "14px" }}>
+                    You already have one in your den, so this hatchling flew back to the wilds — leaving you a bounty.
+                  </div>
+                  <div style={{ display: "flex", gap: "10px", justifyContent: "center", marginBottom: "16px" }}>
+                    <div style={{ background: "rgba(245,200,70,0.1)", border: "1px solid rgba(245,200,70,0.35)", borderRadius: "8px", padding: "8px 16px" }}>
+                      <div style={{ fontSize: "18px", fontWeight: 800, color: "#f5c846" }}>+{modal.data.gold}g</div>
+                      <div style={{ fontSize: "10px", opacity: 0.6, textTransform: "uppercase", letterSpacing: 1 }}>Gold</div>
+                    </div>
+                    <div style={{ background: "rgba(77,184,255,0.1)", border: "1px solid rgba(77,184,255,0.35)", borderRadius: "8px", padding: "8px 16px" }}>
+                      <div style={{ fontSize: "18px", fontWeight: 800, color: "#4db8ff" }}>+{modal.data.xp} XP</div>
+                      <div style={{ fontSize: "10px", opacity: 0.6, textTransform: "uppercase", letterSpacing: 1 }}>Experience</div>
+                    </div>
+                  </div>
+                  <button className="btn-sm success" onClick={() => setModal(null)}>Collect</button>
                 </>
               );
             })()}
