@@ -1420,6 +1420,17 @@ export default function HTTYD_RPG() {
     setTimeout(() => setHealParticles(prev => prev.filter(p => !particles.find(x => x.id === p.id))), 1400);
   }
 
+  // The Defenders of the Wing revere drakes — their healers mend every
+  // injured drake's energy for free. Drakes at low HP show an energy bar
+  // in the Drakes tab; this restores them all to full.
+  function defendersHealDrakes() {
+    const injured = drakes.filter(d => d.currentHP < (d.maxHP || d.stats.hp));
+    if (injured.length === 0) { addLog("✅ Your drakes are already at full energy.", "info"); return; }
+    setDragons(prev => prev.map(d => ({ ...d, currentHP: d.maxHP || d.stats.hp })));
+    spawnHealParticles();
+    addLog(`🌺 The Defenders of the Wing restored ${injured.length === 1 ? "your drake" : `all ${injured.length} of your drakes`} to full energy — free of charge.`, "success");
+  }
+
   function gothiHealDragon(dragonIdx) {
     if (playerGold < 25) { addLog("❌ Moith's treatment costs 25g.", "error"); setModal(null); return; }
     setPlayerGold(g => g - 25);
@@ -1793,6 +1804,9 @@ export default function HTTYD_RPG() {
                 <button className="btn-sm success" onClick={ride}>🐉 Ride Drake</button>
                 <button className="btn-sm gold" onClick={heal}>💊 Heal (20g)</button>
                 <button className="btn-sm gold" onClick={() => buyEgg("Common")}>🥚 Buy Egg (30g)</button>
+                {currentLocation === "defenders_wing" && (
+                  <button className="btn-sm success" onClick={defendersHealDrakes}>💚 Heal Drakes (Free)</button>
+                )}
                 {!loc?.custom && !["berk","dragons_edge"].includes(currentLocation) && (
                   <button className="btn-sm" onClick={() => setBase(currentLocation)}>🏠 Set as Base</button>
                 )}
