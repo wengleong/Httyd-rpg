@@ -1,12 +1,15 @@
 // ------------------------------------------------------------
 // Drake3D — a real-time, procedurally-built 3D drake model.
 //
-// No external model files: each drake is assembled from low-poly
-// primitives (body, head, snout, wings, tail, legs, horns, eyes),
-// tinted by the drake's signature colour and given a little shape
-// variation from a hash of its id so no two look identical. The
-// whole rig slowly turns, the wings flap and it bobs — a living
-// "trophy" model you can read from any angle.
+// No external model files: each drake is assembled in code from a
+// smooth tapered body (a tube skinned along an S-curve spine), a
+// sculpted head with snout/jaw/horns/glowing eyes, scalloped membrane
+// wings with finger-struts, a back frill of sails, a tail fluke and
+// clawed legs. Everything is tinted from the drake's signature colour
+// and given a unique silhouette from a hash of its id, so no two look
+// the same. Cinematic lighting, filmic tone-mapping and a soft contact
+// shadow ground it; it auto-spins, flaps and breathes, and you can
+// drag to rotate.
 //
 // Pure three.js (no react-three-fiber) to keep the dependency tree
 // tiny. The scene is torn down and GPU memory freed on unmount.
@@ -14,33 +17,26 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 
-// Deterministic 0..1 pseudo-random from a string + salt — lets each
-// drake get a stable, unique silhouette without storing anything.
+// Deterministic 0..1 pseudo-random from a string + salt.
 function hashNoise(str, salt) {
   let h = 2166136261 ^ salt;
-  for (let i = 0; i < str.length; i++) {
-    h = Math.imul(h ^ str.charCodeAt(i), 16777619);
-  }
-  h = (h >>> 0) / 4294967295;
-  return h;
+  for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619);
+  return (h >>> 0) / 4294967295;
 }
-
-function lighten(hex, amt) {
+const lighten = (hex, a) => new THREE.Color(hex).lerp(new THREE.Color(0xffffff), a);
+const darken = (hex, a) => new THREE.Color(hex).lerp(new THREE.Color(0x000000), a);
+const saturate = (hex, a) => {
   const c = new THREE.Color(hex);
-  c.lerp(new THREE.Color(0xffffff), amt);
+  const hsl = {}; c.getHSL(hsl);
+  c.setHSL(hsl.h, Math.min(1, hsl.s + a), hsl.l);
   return c;
-}
-function darken(hex, amt) {
-  const c = new THREE.Color(hex);
-  c.lerp(new THREE.Color(0x000000), amt);
-  return c;
-}
+};
 
 export default function Drake3D({
   color = "#7a9cc6",
   rarity = "Common",
   seed = "drake",
-  size = 280,
+  size = 300,
   glow = "#ffd27a",
 }) {
   const mountRef = useRef(null);
@@ -48,193 +44,301 @@ export default function Drake3D({
   useEffect(() => {
     const mount = mountRef.current;
     if (!mount) return;
-
-    const W = size;
-    const H = size;
+    const W = size, H = size;
 
     // ── renderer ──
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setSize(W, H);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.0;
     mount.appendChild(renderer.domElement);
     renderer.domElement.style.display = "block";
     renderer.domElement.style.cursor = "grab";
 
     // ── scene + camera ──
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
-    camera.position.set(0, 1.1, 7.2);
-    camera.lookAt(0, 0.2, 0);
+    const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
+    camera.position.set(3.1, 1.7, 6.6);
+    camera.lookAt(0, 0.35, 0);
 
-    // ── lights ──
-    scene.add(new THREE.AmbientLight(0xffffff, 0.55));
-    const key = new THREE.DirectionalLight(0xffffff, 1.15);
-    key.position.set(4, 6, 5);
+    // ── lighting ──
+    const hemi = new THREE.HemisphereLight(saturate(glow, 0.1), 0x1a1016, 0.75);
+    scene.add(hemi);
+    const key = new THREE.DirectionalLight(0xffffff, 1.5);
+    key.position.set(4, 7, 5);
     scene.add(key);
-    const rim = new THREE.DirectionalLight(new THREE.Color(glow), 0.8);
-    rim.position.set(-5, 2, -4);
+    const rim = new THREE.DirectionalLight(new THREE.Color(glow), 1.1);
+    rim.position.set(-5, 2.5, -4);
     scene.add(rim);
-    const under = new THREE.PointLight(new THREE.Color(color), 0.5, 20);
-    under.position.set(0, -3, 2);
-    scene.add(under);
+    const fill = new THREE.PointLight(new THREE.Color(color), 0.6, 24);
+    fill.position.set(-1, -2.5, 3);
+    scene.add(fill);
+
+    // shape-variation noise
+    const n = (s) => hashNoise(seed, s);
+    const vLen = 0.85 + n(1) * 0.5;      // body length
+    const vGirth = 0.9 + n(2) * 0.35;    // body girth
+    const vWing = 0.9 + n(3) * 0.45;     // wing span
+    const vHorn = 0.6 + n(5) * 0.7;      // horn length
+    const vNeck = 0.85 + n(6) * 0.3;     // neck rise
 
     // ── materials ──
-    const bodyMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(color), flatShading: true, roughness: 0.65, metalness: 0.08,
+    const scaleMat = new THREE.MeshStandardMaterial({
+      color: saturate(color, 0.08), roughness: 0.52, metalness: 0.22,
     });
     const bellyMat = new THREE.MeshStandardMaterial({
-      color: lighten(color, 0.45), flatShading: true, roughness: 0.7, metalness: 0.05,
+      color: lighten(color, 0.5), roughness: 0.7, metalness: 0.05,
     });
-    const wingMat = new THREE.MeshStandardMaterial({
-      color: darken(color, 0.28), flatShading: true, roughness: 0.55, metalness: 0.1,
-      side: THREE.DoubleSide, transparent: true, opacity: 0.94,
+    const membraneMat = new THREE.MeshStandardMaterial({
+      color: darken(saturate(color, 0.12), 0.18), roughness: 0.45, metalness: 0.1,
+      side: THREE.DoubleSide, transparent: true, opacity: 0.95,
+    });
+    const boneMat = new THREE.MeshStandardMaterial({
+      color: lighten(color, 0.38), roughness: 0.55, metalness: 0.12, flatShading: true,
     });
     const hornMat = new THREE.MeshStandardMaterial({
-      color: lighten(color, 0.15), flatShading: true, roughness: 0.4, metalness: 0.25,
+      color: lighten(saturate(color, 0.08), 0.18), roughness: 0.4, metalness: 0.2, flatShading: true,
     });
     const eyeMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(glow), emissive: new THREE.Color(glow), emissiveIntensity: 1.4, roughness: 0.3,
+      color: new THREE.Color(glow), emissive: new THREE.Color(glow), emissiveIntensity: 1.8, roughness: 0.2,
     });
-
-    // shape variation
-    const nBody = hashNoise(seed, 1);
-    const nWing = hashNoise(seed, 2);
-    const nHead = hashNoise(seed, 3);
-    const nTail = hashNoise(seed, 4);
-    const nHorn = hashNoise(seed, 5);
+    const clawMat = new THREE.MeshStandardMaterial({ color: 0x15100e, roughness: 0.5, metalness: 0.3 });
 
     const drake = new THREE.Group();
 
-    // ── body ── (stretched low-poly sphere)
-    const bodyGeo = new THREE.IcosahedronGeometry(1, 1);
-    const body = new THREE.Mesh(bodyGeo, bodyMat);
-    body.scale.set(1.5 + nBody * 0.5, 0.95 + nBody * 0.2, 1.1);
-    body.position.y = 0.1;
+    // ── BODY: tapered tube skinned along an S-curve spine ──
+    const spine = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-3.3 * vLen, -0.15, 0),   // tail tip
+      new THREE.Vector3(-2.3 * vLen, -0.05, 0),   // tail
+      new THREE.Vector3(-1.2 * vLen, 0.05, 0),    // hips
+      new THREE.Vector3(0.0, 0.12, 0),            // mid body
+      new THREE.Vector3(1.0, 0.30, 0),            // chest
+      new THREE.Vector3(1.6, 0.62 * vNeck, 0),    // neck base
+      new THREE.Vector3(1.95, 1.02 * vNeck, 0),   // neck
+      new THREE.Vector3(2.2, 1.3 * vNeck, 0),     // head base
+    ]);
+    const SEG = 120, RAD = 18;
+    const baseR = 0.66 * vGirth;
+    const bodyGeo = new THREE.TubeGeometry(spine, SEG, baseR, RAD, false);
+    // taper: swell at the body, keep a real neck, slim to the tail
+    const profile = (u) => {
+      const bump = Math.exp(-Math.pow((u - 0.4) / 0.28, 2)); // gaussian belly
+      let r = 0.17 + 0.9 * bump;
+      if (u > 0.58) r = Math.max(r, 0.4 - (u - 0.58) * 0.18); // thick, muscular neck
+      return Math.max(r, 0.12);
+    };
+    const pos = bodyGeo.attributes.position;
+    const ringV = RAD + 1;
+    const c = new THREE.Vector3();
+    for (let i = 0; i <= SEG; i++) {
+      const u = i / SEG;
+      spine.getPointAt(u, c);
+      const f = profile(u);
+      const bellyFlat = u < 0.7 ? 1 : 1; // (kept simple)
+      for (let j = 0; j < ringV; j++) {
+        const idx = i * ringV + j;
+        const vx = pos.getX(idx), vy = pos.getY(idx), vz = pos.getZ(idx);
+        let ny = c.y + (vy - c.y) * f;
+        // flatten the underside a touch so the belly reads
+        if (vy < c.y) ny = c.y + (vy - c.y) * f * 0.82 * bellyFlat;
+        pos.setXYZ(idx, c.x + (vx - c.x) * f, ny, c.z + (vz - c.z) * f);
+      }
+    }
+    bodyGeo.computeVertexNormals();
+    const body = new THREE.Mesh(bodyGeo, scaleMat);
     drake.add(body);
 
-    // belly
-    const belly = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), bellyMat);
-    belly.scale.set(1.25, 0.6, 0.85);
-    belly.position.set(0.1, -0.35, 0.15);
+    // belly stripe (lighter, along the underside of the torso)
+    const bellyGeo = new THREE.CapsuleGeometry(0.34 * vGirth, 2.4 * vLen, 6, 12);
+    const belly = new THREE.Mesh(bellyGeo, bellyMat);
+    belly.rotation.z = Math.PI / 2;
+    belly.scale.set(1, 1, 0.6);
+    belly.position.set(-0.4 * vLen, -0.28, 0);
     drake.add(belly);
 
-    // back spine plates
-    const spineMat = hornMat;
-    const spines = 4 + Math.floor(nBody * 3);
-    for (let i = 0; i < spines; i++) {
-      const sp = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.42, 4), spineMat);
-      sp.position.set(0.9 - (i / spines) * 2.0, 0.75 - i * 0.03, 0);
-      sp.rotation.z = -0.15;
-      drake.add(sp);
+    // ── BACK FRILL: a low rounded crest running head→tail along the spine ──
+    const sailShape = new THREE.Shape();
+    sailShape.moveTo(0, 0);
+    sailShape.quadraticCurveTo(0.3, 0.42, 0.62, 0.05); // rounded sail top
+    sailShape.lineTo(0.62, 0); sailShape.lineTo(0, 0);
+    const sailGeo = new THREE.ShapeGeometry(sailShape);
+    const frillMat = new THREE.MeshStandardMaterial({
+      color: darken(saturate(color, 0.18), 0.1), roughness: 0.5, metalness: 0.12,
+      side: THREE.DoubleSide,
+    });
+    const tan = new THREE.Vector3();
+    for (let k = 0; k < 18; k++) {
+      const u = 0.12 + (k / 17) * 0.62;
+      spine.getPointAt(u, c);
+      spine.getTangentAt(u, tan);
+      const f = profile(u);
+      const sail = new THREE.Mesh(sailGeo, frillMat);
+      const h = (0.35 + f * 0.55) * (u < 0.28 ? 0.6 : 1); // shorter near tail
+      sail.scale.set(0.95, h, 1);
+      sail.position.set(c.x - 0.3, c.y + f * baseR * 0.82, 0);
+      sail.rotation.y = Math.PI / 2; // face sideways (membrane in x-y)
+      sail.rotation.z = Math.atan2(tan.y, tan.x);
+      drake.add(sail);
     }
 
-    // ── neck + head ──
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.6, 1.1, 7), bodyMat);
-    neck.position.set(1.35, 0.6, 0);
-    neck.rotation.z = -0.9;
-    drake.add(neck);
+    // ── TAIL FLUKE ──
+    spine.getPointAt(0.02, c);
+    const flukeShape = new THREE.Shape();
+    flukeShape.moveTo(0, 0); flukeShape.lineTo(-0.5, 0.75); flukeShape.lineTo(-0.1, 0.1);
+    flukeShape.lineTo(-0.5, -0.65); flukeShape.lineTo(0, 0);
+    const fluke = new THREE.Mesh(new THREE.ShapeGeometry(flukeShape), membraneMat);
+    fluke.position.copy(c);
+    fluke.rotation.y = Math.PI / 2;
+    drake.add(fluke);
 
+    // ── HEAD ──
+    spine.getPointAt(1, c);
     const headGroup = new THREE.Group();
-    headGroup.position.set(1.95, 1.0, 0);
-    const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.62 + nHead * 0.12, 1), bodyMat);
+    headGroup.position.set(c.x + 0.12, c.y + 0.08, 0);
+    headGroup.rotation.z = -0.35;
+    const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.62, 2), scaleMat);
+    head.scale.set(1.2, 1.05, 0.95);
     headGroup.add(head);
     // snout
-    const snout = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.8, 6), bodyMat);
-    snout.rotation.z = -Math.PI / 2;
-    snout.position.set(0.62, -0.05, 0);
+    const snout = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.38, 0.86, 10), scaleMat);
+    snout.rotation.z = -Math.PI / 2; snout.position.set(0.66, -0.07, 0);
     headGroup.add(snout);
-    // jaw
-    const jaw = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.55, 5), bellyMat);
-    jaw.rotation.z = -Math.PI / 2;
-    jaw.position.set(0.5, -0.25, 0);
+    const snoutCap = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), scaleMat);
+    snoutCap.position.set(1.08, -0.07, 0); headGroup.add(snoutCap);
+    // lower jaw
+    const jaw = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.28, 0.66, 8), bellyMat);
+    jaw.rotation.z = -Math.PI / 2; jaw.position.set(0.6, -0.3, 0);
     headGroup.add(jaw);
-    // horns (swept back)
-    for (const sgn of [-1, 1]) {
-      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.6 + nHorn * 0.5, 5), hornMat);
-      horn.position.set(-0.3, 0.45, sgn * 0.28);
-      horn.rotation.set(0, 0, 0.9);
-      headGroup.add(horn);
+    // nostrils
+    for (const s of [-1, 1]) {
+      const nos = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), clawMat);
+      nos.position.set(1.12, 0.02, s * 0.12); headGroup.add(nos);
     }
-    // eyes
-    for (const sgn of [-1, 1]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 10), eyeMat);
-      eye.position.set(0.28, 0.12, sgn * 0.34);
+    // brow ridges
+    for (const s of [-1, 1]) {
+      const brow = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.1, 0.16), scaleMat);
+      brow.position.set(0.34, 0.3, s * 0.26); brow.rotation.z = -0.25;
+      headGroup.add(brow);
+    }
+    // horns (swept back, paired)
+    for (const s of [-1, 1]) {
+      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.75 + vHorn * 0.75, 6), hornMat);
+      horn.position.set(-0.34, 0.6, s * 0.3);
+      horn.rotation.set(0, 0, 1.2);
+      horn.rotation.x = s * 0.3;
+      headGroup.add(horn);
+      // small cheek spike
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.36, 5), hornMat);
+      spike.position.set(0.14, -0.02, s * 0.46); spike.rotation.set(0, 0, -0.6); spike.rotation.x = s * 0.9;
+      headGroup.add(spike);
+    }
+    // eyes (glowing) + sockets
+    for (const s of [-1, 1]) {
+      const socket = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 12), scaleMat);
+      socket.position.set(0.36, 0.17, s * 0.34); socket.scale.set(1, 1, 0.7);
+      headGroup.add(socket);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 14), eyeMat);
+      eye.position.set(0.44, 0.18, s * 0.36);
       headGroup.add(eye);
     }
     drake.add(headGroup);
 
-    // ── wings ──
+    // ── WINGS ──
+    // Membrane built in local XY: +x = leading edge out to the tip,
+    // -y = trailing edge. Solid outline with finger scallops that the
+    // struts sit inside, and a leading-edge bone matched to the span.
     function makeWing(sgn) {
       const g = new THREE.Group();
-      // membrane (flat triangle fan-ish shape)
-      const shape = new THREE.Shape();
-      shape.moveTo(0, 0);
-      shape.lineTo(2.6 + nWing * 0.8, 0.5);
-      shape.lineTo(2.3, -0.4);
-      shape.lineTo(1.7, -1.0);
-      shape.lineTo(1.0, -1.3);
-      shape.lineTo(0.3, -0.7);
-      shape.lineTo(0, 0);
-      const wGeo = new THREE.ShapeGeometry(shape);
-      const wing = new THREE.Mesh(wGeo, wingMat);
-      // leading-edge bones
-      const bone = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.7 + nWing * 0.8, 5), hornMat);
-      bone.rotation.z = -Math.PI / 2 - 0.18;
-      bone.position.set(1.35, 0.25, 0.02);
-      g.add(wing);
-      g.add(bone);
-      g.position.set(-0.3, 0.6, sgn * 0.35);
-      g.scale.z = sgn;
-      g.rotation.x = sgn * 0.3;
+      const span = 3.4 * vWing;
+      const w = new THREE.Shape();
+      w.moveTo(0, 0);
+      w.lineTo(span, -0.05);              // leading edge to tip
+      w.lineTo(span * 0.80, -0.70);       // scallop 1
+      w.lineTo(span * 0.72, -0.48);
+      w.lineTo(span * 0.56, -1.05);       // scallop 2
+      w.lineTo(span * 0.48, -0.74);
+      w.lineTo(span * 0.34, -1.30);       // scallop 3
+      w.lineTo(span * 0.26, -0.92);
+      w.lineTo(span * 0.14, -1.35);       // scallop 4
+      w.lineTo(span * 0.08, -0.80);
+      w.lineTo(0, -0.30);                 // back to root
+      w.lineTo(0, 0);
+      const membrane = new THREE.Mesh(new THREE.ShapeGeometry(w), membraneMat);
+      g.add(membrane);
+      // leading-edge arm bone, exactly the span (no overhang)
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.1, span, 6), boneMat);
+      arm.rotation.z = -Math.PI / 2; arm.position.set(span * 0.5, -0.02, 0.015);
+      g.add(arm);
+      // finger struts from the leading edge down into the scallop valleys
+      const fingers = [[0.80, -0.70], [0.56, -1.05], [0.34, -1.30], [0.14, -1.35]];
+      for (const [fx, fy] of fingers) {
+        const ex = span * fx, len = Math.hypot(ex, fy);
+        const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.05, len, 5), boneMat);
+        strut.position.set(ex * 0.5, fy * 0.5, 0.012);
+        strut.rotation.z = Math.atan2(fy, ex) - Math.PI / 2;
+        g.add(strut);
+      }
+      // mount at the shoulder; raise + sweep so the membrane faces up/out.
+      // No negative scale (keeps normals + handedness correct).
+      g.position.set(0.5, 0.62, sgn * 0.2);
+      g.rotation.y = -sgn * 1.0;  // sweep the tip out to this side and back
+      g.rotation.x = sgn * 0.15;  // tilt the membrane to face up
       return g;
     }
-    const wingL = makeWing(1);
-    const wingR = makeWing(-1);
-    drake.add(wingL);
-    drake.add(wingR);
+    const wingL = makeWing(1), wingR = makeWing(-1);
+    wingL.rotation.z = 0.65; wingR.rotation.z = 0.65; // raised rest pose
+    drake.add(wingL); drake.add(wingR);
 
-    // ── tail ──
-    const tail = new THREE.Group();
-    const segs = 5 + Math.floor(nTail * 3);
-    let tx = -1.4, ty = 0.1, r = 0.5;
-    for (let i = 0; i < segs; i++) {
-      const seg = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 0), bodyMat);
-      seg.position.set(tx, ty, 0);
-      tail.add(seg);
-      tx -= r * 1.3;
-      ty -= 0.04 + nTail * 0.05;
-      r *= 0.8;
+    // ── LEGS ──
+    function makeLeg(x, z, sgn, thigh) {
+      const leg = new THREE.Group();
+      const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.13, thigh, 7), scaleMat);
+      upper.position.y = -thigh / 2; leg.add(upper);
+      const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.45, 6), scaleMat);
+      shin.position.set(0.1, -thigh - 0.2, 0); leg.add(shin);
+      const foot = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 8), scaleMat);
+      foot.position.set(0.22, -thigh - 0.42, 0); foot.scale.set(1.3, 0.7, 1); leg.add(foot);
+      for (const cz of [-0.12, 0, 0.12]) {
+        const claw = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.16, 5), clawMat);
+        claw.position.set(0.37, -thigh - 0.46, cz); claw.rotation.z = -1.3; leg.add(claw);
+      }
+      leg.position.set(x, -0.2, z * sgn);
+      return leg;
     }
-    // tail fin
-    const fin = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.7, 4), wingMat);
-    fin.rotation.z = Math.PI / 2;
-    fin.position.set(tx, ty, 0);
-    tail.add(fin);
-    drake.add(tail);
+    drake.add(makeLeg(1.0, 0.55, 1, 0.8));
+    drake.add(makeLeg(1.0, 0.55, -1, 0.8));
+    drake.add(makeLeg(-0.7 * vLen, 0.6, 1, 0.95));
+    drake.add(makeLeg(-0.7 * vLen, 0.6, -1, 0.95));
 
-    // ── legs ──
-    for (const [lx, sgn] of [[0.7, 1], [0.7, -1], [-0.3, 1], [-0.3, -1]]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.1, 0.7, 6), bodyMat);
-      leg.position.set(lx, -0.75, sgn * 0.55);
-      drake.add(leg);
-      const foot = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 6), hornMat);
-      foot.position.set(lx + 0.1, -1.05, sgn * 0.55);
-      drake.add(foot);
-    }
-
-    drake.rotation.y = -0.5;
+    drake.position.y = 0.35;
+    drake.rotation.y = -0.6;
     scene.add(drake);
 
-    // ── interaction: drag to spin ──
+    // ── soft contact shadow ──
+    const shTex = (() => {
+      const cv = document.createElement("canvas"); cv.width = cv.height = 128;
+      const g = cv.getContext("2d");
+      const grad = g.createRadialGradient(64, 64, 4, 64, 64, 64);
+      grad.addColorStop(0, "rgba(0,0,0,0.55)"); grad.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
+      const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+    })();
+    const shadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(6, 6),
+      new THREE.MeshBasicMaterial({ map: shTex, transparent: true, depthWrite: false })
+    );
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = -1.25;
+    shadow.scale.set(1.1 * vLen, 0.8, 1);
+    scene.add(shadow);
+
+    // ── drag to spin ──
     let dragging = false, lastX = 0, spinVel = 0, autoSpin = true;
-    const onDown = (e) => { dragging = true; autoSpin = false; lastX = (e.touches ? e.touches[0].clientX : e.clientX); renderer.domElement.style.cursor = "grabbing"; };
-    const onMove = (e) => {
-      if (!dragging) return;
-      const x = (e.touches ? e.touches[0].clientX : e.clientX);
-      const dx = x - lastX; lastX = x;
-      drake.rotation.y += dx * 0.01;
-      spinVel = dx * 0.01;
-    };
+    const gx = (e) => (e.touches ? e.touches[0].clientX : e.clientX);
+    const onDown = (e) => { dragging = true; autoSpin = false; lastX = gx(e); renderer.domElement.style.cursor = "grabbing"; };
+    const onMove = (e) => { if (!dragging) return; const x = gx(e); const dx = x - lastX; lastX = x; drake.rotation.y += dx * 0.01; spinVel = dx * 0.01; };
     const onUp = () => { dragging = false; renderer.domElement.style.cursor = "grab"; };
     renderer.domElement.addEventListener("mousedown", onDown);
     window.addEventListener("mousemove", onMove);
@@ -243,27 +347,18 @@ export default function Drake3D({
     window.addEventListener("touchmove", onMove, { passive: true });
     window.addEventListener("touchend", onUp);
 
-    // ── animation loop ──
+    // ── animation ──
     let raf = 0;
     const clock = new THREE.Clock();
     function tick() {
       const t = clock.getElapsedTime();
-      if (autoSpin) {
-        drake.rotation.y += 0.006;
-      } else if (!dragging) {
-        drake.rotation.y += spinVel;
-        spinVel *= 0.95;
-        if (Math.abs(spinVel) < 0.0004) autoSpin = true;
-      }
-      // wing flap
-      const flap = Math.sin(t * 2.4) * 0.6;
-      wingL.rotation.x = 0.3 + flap;
-      wingR.rotation.x = -0.3 - flap;
-      // idle bob + breathing
-      drake.position.y = Math.sin(t * 1.3) * 0.12;
-      body.scale.x = (1.5 + nBody * 0.5) * (1 + Math.sin(t * 1.3) * 0.015);
-      // tail sway
-      tail.rotation.y = Math.sin(t * 1.1) * 0.25;
+      if (autoSpin) drake.rotation.y += 0.006;
+      else if (!dragging) { drake.rotation.y += spinVel; spinVel *= 0.95; if (Math.abs(spinVel) < 0.0004) autoSpin = true; }
+      const flap = Math.sin(t * 2.2) * 0.3;
+      wingL.rotation.z = 0.65 + flap;
+      wingR.rotation.z = 0.65 + flap;
+      drake.position.y = 0.35 + Math.sin(t * 1.3) * 0.1;
+      headGroup.rotation.z = -0.35 + Math.sin(t * 1.1) * 0.05;
       renderer.render(scene, camera);
       raf = requestAnimationFrame(tick);
     }
@@ -278,12 +373,10 @@ export default function Drake3D({
       renderer.domElement.removeEventListener("touchstart", onDown);
       window.removeEventListener("touchmove", onMove);
       window.removeEventListener("touchend", onUp);
-      scene.traverse((obj) => {
-        if (obj.geometry) obj.geometry.dispose();
-        if (obj.material) {
-          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-          mats.forEach((m) => m.dispose());
-        }
+      shTex.dispose();
+      scene.traverse((o) => {
+        if (o.geometry) o.geometry.dispose();
+        if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose());
       });
       renderer.dispose();
       if (renderer.domElement.parentNode === mount) mount.removeChild(renderer.domElement);
