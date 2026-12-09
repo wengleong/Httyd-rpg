@@ -58,6 +58,10 @@ const EGG_DRAGONS = [
   // LEGENDARY
   { id: "voidwing",     name: "Voidwing",     emoji: "⚫", rarity: "Legendary", chance: 1, stats: { hp: 110, attack: 80, defense: 60, speed: 95  }, ability: "Void Bolt",     class: "Storm Class", description: "A sleek night-black drake of legend — impossibly fast, fiercely loyal, and rarely seen." },
   { id: "dawnwing",     name: "Dawnwing",     emoji: "⚪", rarity: "Legendary", chance: 1, stats: { hp: 100, attack: 75, defense: 55, speed: 100 }, ability: "Cloaking Dash",  class: "Storm Class", description: "Pale as morning light, it can bend the air around itself and vanish mid-flight." },
+  // ── VOID×DAWN HYBRIDS ("Night Lights") — only obtainable by breeding a Voidwing with a Dawnwing ──
+  { id: "duskwing",    name: "Duskwing",    emoji: "🌑", rarity: "Legendary", chance: 0, hybrid: true, stats: { hp: 115, attack: 86, defense: 62, speed: 110 }, ability: "Twin Void Dash", class: "Twilight Class", description: "A Voidwing–Dawnwing hybrid that takes after its night-black sire — all shadow, with faint dawn-glow seams that pulse when it dives." },
+  { id: "glimmerwing", name: "Glimmerwing", emoji: "🌕", rarity: "Legendary", chance: 0, hybrid: true, stats: { hp: 106, attack: 79, defense: 58, speed: 116 }, ability: "Dawnlight Veil", class: "Twilight Class", description: "A Voidwing–Dawnwing hybrid cast in its dam's pearl-white light, with dusky markings. It can cloak itself and a rider mid-flight." },
+  { id: "eclipsefin",  name: "Eclipsefin",  emoji: "🌗", rarity: "Legendary", chance: 0, hybrid: true, stats: { hp: 112, attack: 90, defense: 64, speed: 119 }, ability: "Eclipse Strike", class: "Twilight Class", description: "The rarest of the hybrid clutch — split clean down the middle, half void-black and half dawn-pale, blending both parents' gifts." },
   { id: "frostmonarch", name: "Frostmonarch", emoji: "🏔️", rarity: "Legendary", chance: 1, stats: { hp: 200, attack: 70, defense: 90, speed: 20  }, ability: "Frost Command", class: "Tide Class",  description: "A gentle giant of the deep that raises walls of ice to shelter those it protects." },
   // EPIC
   { id: "gloomborer",   name: "Gloomborer",   emoji: "💥", rarity: "Epic", chance: 3, stats: { hp: 150, attack: 75, defense: 65, speed: 55 }, ability: "Spiral Drill",  class: "Crag Class", description: "Tunnels through solid rock in a screaming spiral, erupting where you least expect it." },
@@ -218,6 +222,9 @@ const DRAKE_COLORS = {
   tw_flarejet:   { hex: "#E2662B", name: "Roost Ember" },
   voidwing:      { hex: "#20283D", name: "Void Black" },
   dawnwing:      { hex: "#EDE6DA", name: "Dawn Pearl" },
+  duskwing:      { hex: "#2A2440", name: "Duskfall Indigo" },
+  glimmerwing:   { hex: "#E6DCF0", name: "Glimmer Pearl" },
+  eclipsefin:    { hex: "#6D5A9C", name: "Eclipse Violet" },
   frostmonarch:  { hex: "#6FA8C7", name: "Frost Blue" },
   gloomborer:    { hex: "#6B7280", name: "Gloom Slate" },
   venomstinger:  { hex: "#9E2B2B", name: "Venom Red" },
@@ -1062,9 +1069,13 @@ export default function HTTYD_RPG() {
   function hatchEgg(idx) {
     const egg = eggs[idx];
     let hatched = null;
-    if (egg && egg.rarity) {
-      // Rarity egg: hatch a random drake of that exact rarity.
-      const pool = EGG_DRAGONS.filter(d => d.rarity === egg.rarity);
+    if (egg && egg.hybrid) {
+      // Hybrid (Voidwing × Dawnwing) egg: hatch one of the Night Light hybrids.
+      const pool = EGG_DRAGONS.filter(d => d.hybrid);
+      hatched = pool[Math.floor(Math.random() * pool.length)];
+    } else if (egg && egg.rarity) {
+      // Rarity egg: hatch a random drake of that exact rarity (hybrids excluded — breed-only).
+      const pool = EGG_DRAGONS.filter(d => d.rarity === egg.rarity && !d.hybrid);
       hatched = pool[Math.floor(Math.random() * pool.length)];
     }
     if (!hatched) {
@@ -1143,14 +1154,22 @@ export default function HTTYD_RPG() {
     if ((a.care ?? 100) < 60 || (b.care ?? 100) < 60) { addLog("❌ Both parents must be well-cared-for (care ≥ 60) to breed.", "error"); return; }
     if (playerGold < cost) { addLog(`❌ Breeding costs ${cost}g.`, "error"); return; }
     setPlayerGold(g => g - cost);
+    // Voidwing × Dawnwing → a rare "Night Light" hybrid egg (Twilight Class).
+    const pairIds = [a.id, b.id];
+    const isHybridPair = pairIds.includes("voidwing") && pairIds.includes("dawnwing");
+    setDragons(prev => prev.map((d, i) => (i === +breedA || i === +breedB) ? { ...d, care: Math.max(0, (d.care ?? 100) - 25) } : d)); // breeding is tiring
+    advanceQuestObjective("breed", "breed");
+    setBreedA(""); setBreedB("");
+    if (isHybridPair) {
+      setEggs(prev => [...prev, { id: Date.now() + Math.random(), rarity: "Legendary", bred: true, hybrid: true }]);
+      addLog(`🌗 ${a.nickname} and ${b.nickname} produced a rare HYBRID egg — a Voidwing × Dawnwing clutch! Hatch it in the Hatchery.`, "legendary");
+      return;
+    }
     const tiers = ["Common", "Uncommon", "Rare", "Epic", "Legendary", "Titanwing"];
     let rarity = Math.random() < 0.5 ? a.rarity : b.rarity;           // inherit a parent's lineage
     if (Math.random() < 0.12) rarity = tiers[Math.min(tiers.length - 1, tiers.indexOf(rarity) + 1)]; // rare chance to rise a tier
     setEggs(prev => [...prev, { id: Date.now() + Math.random(), rarity, bred: true }]);
-    setDragons(prev => prev.map((d, i) => (i === +breedA || i === +breedB) ? { ...d, care: Math.max(0, (d.care ?? 100) - 25) } : d)); // breeding is tiring
     addLog(`🥚 ${a.nickname} and ${b.nickname} produced a ${rarity} egg! Hatch it in the Hatchery.`, "legendary");
-    advanceQuestObjective("breed", "breed");
-    setBreedA(""); setBreedB("");
   }
 
   function releaseDragon(dragonIdx, areaId) {
