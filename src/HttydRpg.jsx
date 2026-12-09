@@ -1,5 +1,7 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, lazy, Suspense } from "react";
 import { DRAGON_IMAGES } from "./assetManifest.js";
+// Three.js is heavy and only needed when a player opens a 3D model, so load it on demand.
+const Drake3D = lazy(() => import("./Drake3D.jsx"));
 
 // ============================================================
 // DATA
@@ -644,6 +646,7 @@ export default function HTTYD_RPG() {
   const [log, setLog] = useState([]);
   const [tab, setTab] = useState("map");
   const [modal, setModal] = useState(null);
+  const [model3d, setModel3d] = useState(null); // {name, color, rarity, seed} for the 3D model viewer
   const [tutorialStep, setTutorialStep] = useState(0);
   const [tutorialSeen, setTutorialSeen] = useState(false); // false until the starter tutorial has been shown for this rider
   const [discovered, setDiscovered] = useState([]); // Drakedex: ids of drakes this rider has ever owned/hatched
@@ -1794,6 +1797,8 @@ export default function HTTYD_RPG() {
                   </div>
                   <div style={{ display: "flex", gap: "8px", marginTop: "10px", flexWrap: "wrap" }}>
                     <button className="btn-sm gold" onClick={() => feedDrake(idx)}>🍖 Feed (10g)</button>
+                    <button className="btn-sm" style={{ color: "#67e8f9", borderColor: "rgba(103,232,249,0.3)", background: "rgba(103,232,249,0.05)" }}
+                      onClick={() => setModel3d({ name: d.name, color: (DRAKE_COLORS[d.id] && DRAKE_COLORS[d.id].hex) || d.color, rarity: d.rarity, seed: d.id })}>🧊 3D Model</button>
                     {idx !== activeDragonIdx && <button className="btn-sm" onClick={() => setActiveDragonIdx(idx)}>Set Active</button>}
                     <RenameInline drake={d} onRename={(name) => renameDragon(idx, name)} />
                     {drakes.length > 1 && idx !== activeDragonIdx && (
@@ -1846,8 +1851,11 @@ export default function HTTYD_RPG() {
                       {group.map(d => {
                         const found = foundSet.has(d.id);
                         return (
-                          <div key={d.id} title={found ? d.name : "Undiscovered"} style={{
+                          <div key={d.id} title={found ? `${d.name} — view 3D model` : "Undiscovered"}
+                            onClick={found ? () => setModel3d({ name: d.name, color: (DRAKE_COLORS[d.id] && DRAKE_COLORS[d.id].hex) || d.color, rarity: d.rarity, seed: d.id }) : undefined}
+                            style={{
                             textAlign: "center", padding: "10px 4px", borderRadius: 12,
+                            cursor: found ? "pointer" : "default",
                             border: `1px solid ${found ? rc + "55" : "rgba(255,255,255,0.06)"}`,
                             background: found ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.25)",
                           }}>
@@ -1855,6 +1863,7 @@ export default function HTTYD_RPG() {
                               <>
                                 <DragonPortrait dragonId={d.id} size={64} rarity={d.rarity} />
                                 <div style={{ fontSize: 11, fontWeight: 600, marginTop: 6, color: "#e2e8f0", lineHeight: 1.2 }}>{d.name}</div>
+                                <div style={{ fontSize: 9, color: rc, marginTop: 2, letterSpacing: 0.5 }}>🧊 3D</div>
                               </>
                             ) : (
                               <>
@@ -2367,6 +2376,26 @@ export default function HTTYD_RPG() {
       <HealParticles particles={healParticles} />
 
       {/* MODAL */}
+      {model3d && (
+        <div style={{ position: "fixed", inset: 0, background: "rgba(2,6,14,0.92)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1100, padding: "16px" }} onClick={() => setModel3d(null)}>
+          <div style={{ background: "radial-gradient(circle at 50% 40%, #12243d, #060a14)", border: `1px solid ${(RARITY_COLORS[model3d.rarity] || "#4db8ff") + "55"}`, borderRadius: "16px", padding: "20px", maxWidth: "360px", width: "100%", textAlign: "center", boxShadow: `0 0 50px ${(RARITY_COLORS[model3d.rarity] || "#4db8ff") + "33"}` }} onClick={e => e.stopPropagation()}>
+            <div style={{ fontSize: "12px", textTransform: "uppercase", letterSpacing: 2, color: RARITY_COLORS[model3d.rarity] || "#9ca3af", fontWeight: 700, marginBottom: 2 }}>{model3d.rarity} · 3D Model</div>
+            <div style={{ fontSize: "20px", fontWeight: 800, marginBottom: 10 }}>{model3d.name}</div>
+            <Suspense fallback={<div style={{ width: 300, height: 300, display: "flex", alignItems: "center", justifyContent: "center", color: "#64748b", fontSize: 13 }}>🧊 Loading 3D model…</div>}>
+              <Drake3D
+                color={model3d.color}
+                rarity={model3d.rarity}
+                seed={model3d.seed}
+                glow={RARITY_COLORS[model3d.rarity] || "#ffd27a"}
+                size={300}
+              />
+            </Suspense>
+            <div style={{ fontSize: "12px", color: "#64748b", marginTop: 6 }}>🖱️ Drag to rotate · auto-spins when released</div>
+            <button className="btn-sm" style={{ marginTop: 14 }} onClick={() => setModel3d(null)}>Close</button>
+          </div>
+        </div>
+      )}
+
       {modal && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.8)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: "16px" }} onClick={() => setModal(null)}>
           <div style={{ background: "#0d1624", border: "1px solid rgba(77,184,255,0.3)", borderRadius: "10px", padding: "28px", maxWidth: "400px", width: "100%", textAlign: "center" }} onClick={e => e.stopPropagation()}>
