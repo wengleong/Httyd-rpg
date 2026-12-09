@@ -1154,15 +1154,19 @@ export default function HTTYD_RPG() {
     if ((a.care ?? 100) < 60 || (b.care ?? 100) < 60) { addLog("❌ Both parents must be well-cared-for (care ≥ 60) to breed.", "error"); return; }
     if (playerGold < cost) { addLog(`❌ Breeding costs ${cost}g.`, "error"); return; }
     setPlayerGold(g => g - cost);
-    // Voidwing × Dawnwing → a rare "Night Light" hybrid egg (Twilight Class).
+    // Twilight (hybrid) lineage → a rare "Night Light" hybrid egg.
+    // Triggers on Voidwing × Dawnwing, hybrid × hybrid, or hybrid × Voidwing/Dawnwing.
     const pairIds = [a.id, b.id];
-    const isHybridPair = pairIds.includes("voidwing") && pairIds.includes("dawnwing");
+    const isStock = (id) => id === "voidwing" || id === "dawnwing";
+    const voidDawn = pairIds.includes("voidwing") && pairIds.includes("dawnwing");
+    const hybWithStock = (a.hybrid && isStock(b.id)) || (b.hybrid && isStock(a.id));
+    const isHybridPair = voidDawn || hybWithStock || (a.hybrid && b.hybrid);
     setDragons(prev => prev.map((d, i) => (i === +breedA || i === +breedB) ? { ...d, care: Math.max(0, (d.care ?? 100) - 25) } : d)); // breeding is tiring
     advanceQuestObjective("breed", "breed");
     setBreedA(""); setBreedB("");
     if (isHybridPair) {
       setEggs(prev => [...prev, { id: Date.now() + Math.random(), rarity: "Legendary", bred: true, hybrid: true }]);
-      addLog(`🌗 ${a.nickname} and ${b.nickname} produced a rare HYBRID egg — a Voidwing × Dawnwing clutch! Hatch it in the Hatchery.`, "legendary");
+      addLog(`🌗 ${a.nickname} and ${b.nickname} produced a rare HYBRID egg — a Twilight-Class clutch! Hatch it in the Hatchery.`, "legendary");
       return;
     }
     const tiers = ["Common", "Uncommon", "Rare", "Epic", "Legendary", "Titanwing"];
