@@ -774,6 +774,8 @@ export default function HTTYD_RPG() {
   const [tutorialStep, setTutorialStep] = useState(0);
   const [tutorialSeen, setTutorialSeen] = useState(false); // false until the starter tutorial has been shown for this rider
   const [discovered, setDiscovered] = useState([]); // Drakedex: ids of drakes this rider has ever owned/hatched
+  const [claimedDex, setClaimedDex] = useState([]); // Drakedex ids whose discovery reward has been claimed
+  const [lootToast, setLootToast] = useState(null);  // on-screen loot notification after a battle
   const [breedA, setBreedA] = useState("");
   const [breedB, setBreedB] = useState("");
   const [combat, setCombat] = useState(null);
@@ -821,7 +823,7 @@ export default function HTTYD_RPG() {
         drakes, activeDragonIdx, inventory, equippedWeapon,
         currentBase, currentLocation, eggs, log: log.slice(-30),
         customIslands, questLog, releasedDragons, equippedHumanArmor, equippedDragonArmor,
-        tutorialSeen, discovered,
+        tutorialSeen, discovered, claimedDex,
       };
       window.storage.set(`httyd_save_${activeSlot}`, JSON.stringify(saveData)).catch(() => {});
       // Update account summary
@@ -860,6 +862,7 @@ export default function HTTYD_RPG() {
         setEquippedDragonArmor(s.equippedDragonArmor || {});
         setTutorialSeen(s.tutorialSeen ?? true); // existing/older saves: treat as already seen (don't nag returning riders)
         setDiscovered(s.discovered || (s.drakes || s.dragons || []).map((d) => d.id)); // older saves: seed dex from current drakes
+        setClaimedDex(s.claimedDex || []);
         setTab("map");
         setModal(null);
         setCombat(null);
@@ -894,7 +897,7 @@ export default function HTTYD_RPG() {
     setPlayerHP(100); setPlayerMaxHP(100); setPlayerGold(50);
     setDragons([]); setActiveDragonIdx(0); setInventory([]); setEquippedWeapon(null);
     setCurrentBase("berk"); setCurrentLocation("berk"); setEggs([]); setLog([]);
-    setCustomIslands([]); setQuestLog({}); setReleasedDragons({}); setEquippedHumanArmor(null); setEquippedDragonArmor({}); setHealParticles([]); setTutorialSeen(false); setDiscovered([]); setTab("map"); setModal(null);
+    setCustomIslands([]); setQuestLog({}); setReleasedDragons({}); setEquippedHumanArmor(null); setEquippedDragonArmor({}); setHealParticles([]); setTutorialSeen(false); setDiscovered([]); setClaimedDex([]); setLootToast(null); setTab("map"); setModal(null);
     setCombat(null); setTravelling(null); setNameInput(""); setSelectedStarter(null);
   }
 
@@ -1207,6 +1210,36 @@ export default function HTTYD_RPG() {
     setTab("combat");
   }
 
+  // ── Drakedex discovery rewards ──
+  const DEX_REWARD = { Common: 15, Uncommon: 30, Rare: 60, Epic: 120, Legendary: 250, Titanwing: 500 };
+  const dexRewardFor = (rarity) => { const gold = DEX_REWARD[rarity] || 15; return { gold, xp: Math.round(gold * 0.6) }; };
+
+  function claimDexReward(id, rarity) {
+    if (claimedDex.includes(id)) return;
+    const { gold, xp } = dexRewardFor(rarity);
+    setClaimedDex(prev => prev.includes(id) ? prev : [...prev, id]);
+    setPlayerGold(g => g + gold);
+    gainXP(xp);
+    addLog(`📖 Drakedex reward claimed: +${gold}g, +${xp} XP!`, "success");
+  }
+
+  function claimAllDex(entries) {
+    // entries: [{id, rarity}] already-discovered, unclaimed drakes
+    if (!entries.length) return;
+    let totalGold = 0, totalXp = 0;
+    const ids = [];
+    for (const e of entries) {
+      if (claimedDex.includes(e.id) || ids.includes(e.id)) continue;
+      const { gold, xp } = dexRewardFor(e.rarity);
+      totalGold += gold; totalXp += xp; ids.push(e.id);
+    }
+    if (!ids.length) return;
+    setClaimedDex(prev => [...prev, ...ids.filter(i => !prev.includes(i))]);
+    setPlayerGold(g => g + totalGold);
+    gainXP(totalXp);
+    addLog(`📖 Claimed ${ids.length} Drakedex rewards: +${totalGold}g, +${totalXp} XP!`, "legendary");
+  }
+
   // Resolve an item id to a display name across every item pool.
   function itemName(id) {
     return (WEAPONS.find(w => w.id === id) || HUMAN_ARMOR.find(a => a.id === id) || DRAGON_ARMOR.find(a => a.id === id) || {}).name || id;
@@ -1216,8 +1249,10 @@ export default function HTTYD_RPG() {
   // chance at a drake egg from the toughest foes. Shared by both kill paths.
   function grantLoot(enemy) {
     if (!enemy) return;
+    const summary = { enemy: enemy.name, gold: 0, items: [], egg: null };
+
     const bonus = Math.floor((enemy.gold || 0) * (0.2 + Math.random() * 0.4));
-    if (bonus > 0) { setPlayerGold(g => g + bonus); addLog(`💰 Salvaged ${bonus}g from ${enemy.name}.`, "info"); }
+    if (bonus > 0) { setPlayerGold(g => g + bonus); summary.gold = bonus; addLog(`💰 Salvaged ${bonus}g from ${enemy.name}.`, "info"); }
 
     const drops = [];
     if (enemy.loot && enemy.loot.length) {
@@ -1226,7 +1261,7 @@ export default function HTTYD_RPG() {
     }
     if (drops.length) {
       setInventory(prev => [...prev, ...drops]);
-      drops.forEach(id => addLog(`🎁 Loot: ${itemName(id)}!`, "success"));
+      drops.forEach(id => { summary.items.push(itemName(id)); addLog(`🎁 Loot: ${itemName(id)}!`, "success"); });
     }
 
     // Powerful foes guard eggs.
@@ -1235,8 +1270,14 @@ export default function HTTYD_RPG() {
         ? (Math.random() < 0.3 ? "Legendary" : "Epic")
         : (["Rare", "Epic"][Math.floor(Math.random() * 2)]);
       setEggs(prev => [...prev, { id: Date.now() + Math.random(), rarity: r, looted: true }]);
+      summary.egg = r;
       addLog(`🥚 ${enemy.name} was guarding a ${r} egg — it's yours!`, "legendary");
     }
+
+    // On-screen loot notification (auto-dismisses).
+    const toastId = Date.now();
+    setLootToast({ ...summary, id: toastId });
+    setTimeout(() => setLootToast(prev => (prev && prev.id === toastId ? null : prev)), 5000);
   }
 
   function combatAttack() {
@@ -2025,6 +2066,9 @@ export default function HTTYD_RPG() {
           const order = ["Common", "Uncommon", "Rare", "Epic", "Legendary", "Titanwing"];
           const foundCount = dexList.filter(d => foundSet.has(d.id)).length;
           const pct = dexList.length ? Math.round((foundCount / dexList.length) * 100) : 0;
+          const unclaimed = dexList.filter(d => foundSet.has(d.id) && !claimedDex.includes(d.id));
+          const claimGoldTotal = unclaimed.reduce((s, d) => s + dexRewardFor(d.rarity).gold, 0);
+          const claimXpTotal = unclaimed.reduce((s, d) => s + dexRewardFor(d.rarity).xp, 0);
           return (
             <div>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
@@ -2036,6 +2080,14 @@ export default function HTTYD_RPG() {
               <div style={{ height: 8, borderRadius: 999, background: "rgba(255,255,255,0.08)", overflow: "hidden", marginBottom: 16 }}>
                 <div style={{ height: "100%", width: `${pct}%`, borderRadius: 999, background: "linear-gradient(90deg,#f59e0b,#f0f0ff)", transition: "width 0.4s" }} />
               </div>
+              {unclaimed.length > 0 && (
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10, marginBottom: 16, padding: "12px 14px", borderRadius: 10, background: "rgba(245,200,70,0.08)", border: "1px solid rgba(245,200,70,0.35)" }}>
+                  <div style={{ fontSize: 13, color: "#f5c846" }}>
+                    🎁 <strong>{unclaimed.length}</strong> unclaimed discovery {unclaimed.length === 1 ? "reward" : "rewards"} — <strong>+{claimGoldTotal}g</strong>, <strong>+{claimXpTotal} XP</strong>
+                  </div>
+                  <button className="btn-sm gold" onClick={() => claimAllDex(unclaimed.map(d => ({ id: d.id, rarity: d.rarity })))}>Claim All</button>
+                </div>
+              )}
               {order.filter(r => dexList.some(d => d.rarity === r)).map(rarity => {
                 const group = dexList.filter(d => d.rarity === rarity);
                 const rc = RARITY_COLORS[rarity] || "#9ca3af";
@@ -2061,6 +2113,17 @@ export default function HTTYD_RPG() {
                                 <DragonPortrait dragonId={d.id} size={64} rarity={d.rarity} />
                                 <div style={{ fontSize: 11, fontWeight: 600, marginTop: 6, color: "#e2e8f0", lineHeight: 1.2 }}>{d.name}</div>
                                 <div style={{ fontSize: 9, color: rc, marginTop: 2, letterSpacing: 0.5 }}>🧊 3D</div>
+                                {claimedDex.includes(d.id) ? (
+                                  <div style={{ fontSize: 9, color: "#4ade80", marginTop: 4 }}>✓ claimed</div>
+                                ) : (
+                                  <button
+                                    onClick={(e) => { e.stopPropagation(); claimDexReward(d.id, d.rarity); }}
+                                    style={{ marginTop: 5, fontSize: 9, fontWeight: 700, color: "#f5c846", background: "rgba(245,200,70,0.12)", border: "1px solid rgba(245,200,70,0.4)", borderRadius: 6, padding: "2px 6px", cursor: "pointer" }}
+                                    title={`Claim +${dexRewardFor(d.rarity).gold}g, +${dexRewardFor(d.rarity).xp} XP`}
+                                  >
+                                    🎁 +{dexRewardFor(d.rarity).gold}g
+                                  </button>
+                                )}
                               </>
                             ) : (
                               <>
@@ -2571,6 +2634,41 @@ export default function HTTYD_RPG() {
       </div>
 
       <HealParticles particles={healParticles} />
+
+      {/* Loot notification toast (after a battle) */}
+      {lootToast && (
+        <div
+          onClick={() => setLootToast(null)}
+          style={{
+            position: "fixed", left: "50%", bottom: "28px", transform: "translateX(-50%)",
+            zIndex: 1200, minWidth: "240px", maxWidth: "90vw", cursor: "pointer",
+            background: "linear-gradient(135deg, rgba(16,32,52,0.98), rgba(10,18,32,0.98))",
+            border: "1px solid rgba(245,200,70,0.45)", borderRadius: "12px",
+            padding: "12px 16px", boxShadow: "0 10px 40px rgba(0,0,0,0.5), 0 0 24px rgba(245,200,70,0.15)",
+            animation: "lootPop 0.35s cubic-bezier(.2,1.3,.4,1)",
+          }}
+        >
+          <style>{`@keyframes lootPop{0%{opacity:0;transform:translateX(-50%) translateY(16px) scale(.9)}100%{opacity:1;transform:translateX(-50%) translateY(0) scale(1)}}`}</style>
+          <div style={{ fontSize: "11px", letterSpacing: "2px", color: "#f5c846", fontWeight: 700, marginBottom: "6px" }}>
+            🎁 LOOT — {lootToast.enemy}
+          </div>
+          {(lootToast.gold > 0 || lootToast.items.length > 0 || lootToast.egg) ? (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", alignItems: "center" }}>
+              {lootToast.gold > 0 && (
+                <span style={{ fontSize: "13px", fontWeight: 700, color: "#f5c846", background: "rgba(245,200,70,0.1)", borderRadius: "6px", padding: "3px 8px" }}>+{lootToast.gold}g</span>
+              )}
+              {lootToast.items.map((nm, i) => (
+                <span key={i} style={{ fontSize: "12px", color: "#4ade80", background: "rgba(74,222,128,0.1)", borderRadius: "6px", padding: "3px 8px" }}>🗡️ {nm}</span>
+              ))}
+              {lootToast.egg && (
+                <span style={{ fontSize: "12px", color: RARITY_COLORS[lootToast.egg] || "#f0f0ff", background: "rgba(255,255,255,0.06)", borderRadius: "6px", padding: "3px 8px" }}>🥚 {lootToast.egg} Egg</span>
+              )}
+            </div>
+          ) : (
+            <div style={{ fontSize: "12px", opacity: 0.6 }}>No loot this time.</div>
+          )}
+        </div>
+      )}
 
       {/* MODAL */}
       {model3d && (
